@@ -95,26 +95,25 @@ See [LICENSING_BOUNDARIES.md](LICENSING_BOUNDARIES.md) for the Apache-2.0 unifie
 
 ---
 
-## 7. Empirical Benchmark & Adaptive Routing Evidence (R001–R007b) / 実証ベンチマーク・適応ルーティング証跡
+## 7. Empirical Benchmark & Adaptive Routing Evidence (R001–R009) / 実証ベンチマーク・適応ルーティング証跡
 
 Full bilingual reports: **[BENCHMARK_REPORT_EN.md](BENCHMARK_REPORT_EN.md)** | **[BENCHMARK_REPORT_JA.md](BENCHMARK_REPORT_JA.md)**
 
-Across **33,512 SHA-256 hash-chained evaluations** (total R003–R007b spend: **\$4.651893**) on `openai/gpt-oss-20b` and `openai/gpt-oss-120b` through Ingridge's deterministic Rust gates:
+Across **34,455 SHA-256 hash-chained evaluations** (cumulative R003–R009 spend: **\$4.951547**, **0 UNKNOWN** across all 6,871 length escalations) on `openai/gpt-oss-20b` and `openai/gpt-oss-120b` through Ingridge's deterministic Rust gates:
 
-| Suite (Full Test Set) | Model | Stage 1: R004 (512 Fixed) | Stage 2: R006 (512→2048 Adaptive) | Stage 3: R007+R007b (+ Calc Offload) |
+| Suite (Full Test Set) | Model | Stage 1: R004 (512 Fixed) | Stage 2: R006+R009 (512→2048 Adaptive) | Stage 3: R007+R007b (+ Calc Offload) |
 |---|---|---:|---:|---:|
 | HumanEval (164) | `gpt-oss-20b` | 71.95% (118/164) | **95.73% (157/164, +23.78 pt)** | — |
 | HumanEval (164) | `gpt-oss-120b` | 80.49% (132/164) | **95.12% (156/164, +14.63 pt)** | — |
 | GSM8K (1,319) | `gpt-oss-20b` | 90.98% (1,200/1,319) | 95.45% (1,259/1,319, +4.47 pt) | **96.29% (1,270/1,319, +0.84 pt)** |
 | GSM8K (1,319) | `gpt-oss-120b` | 92.49% (1,220/1,319) | 95.98% (1,266/1,319, +3.49 pt) | **97.19% (1,282/1,319, +1.21 pt)** |
 | MMLU-Pro (12,032) | `gpt-oss-20b` | 55.01% (6,619/12,032) | **70.14% (8,439/12,032, +15.13 pt)** | — |
-| MMLU-Pro (12,032) | `gpt-oss-120b` | 63.39% (7,627/12,032) | **74.86% (9,007/12,032, +11.47 pt)**\* | — |
+| MMLU-Pro (12,032) | `gpt-oss-120b` | 63.39% (7,627/12,032) | **76.93% (9,256/12,032, +13.54 pt)** | — |
 
-\* `120b_mmlu_pro` escalated 2,212 / 2,714 `length` items before reaching the \$1.80 cap (remaining 502 items strictly `UNKNOWN`, no extrapolation).
-
-- **Design Conclusion / 設計結論**: 20B/120B open-weight models under Ingridge deterministic control reach **95–97.2%** on coding & structured arithmetic at minimal cost, while persistent `finish_reason=length` at `max_tokens=2048` on MMLU-Pro marks the exact deterministic routing boundary to escalate immediately to **RAG or frontier / 550B–1T+ models**.
-- **Sentry Agent Tracing (R001)**: 10 controlled traces (Mode A `max_tokens=64` vs. Mode B `max_tokens=512` + Ingridge Rust gates) verified live on [Sentry Traces (`ingridge-gen-os-python`)](https://yamrail.sentry.io/explore/traces/?project=4512610129674240).
+- **Design Conclusion / 設計結論**: 20B/120B open-weight models under Ingridge deterministic control reach **95–97.2%** on coding & structured arithmetic at minimal cost, while persistent `finish_reason=length` at `max_tokens=2048` on MMLU-Pro (only 3.0% / 362 items on 120B) marks the exact deterministic routing boundary (`ESCALATE_TO_FRONTIER_OR_RAG`) to escalate immediately to **RAG or frontier / 550B–1T+ models**.
+- **Sentry Agent Tracing (R001 + R009)**: **943 production-scale traces** (`1,231` `gen_ai.chat` LLM spans, `222` `yr_calc_gate_eval` tool spans, `943` `ingridge.deterministic_gate` spans) verified live on [Sentry Traces (`ingridge-gen-os-python`)](https://yamrail.sentry.io/explore/traces/?project=4512610129674240).
 - **Verified Ledger Tail SHA-256 Hashes**:
   - R004 (`27,030` entries): `a5a47140a01efd96dfda4c8b36d0153662975453e693aaec959f7b1d54045d7a`
   - R006 (`6,369` entries): `3b438b8cbfbd7cfe39c4b0d1366f5358e0fc2eb17c31cf18865c6e998cda47ca`
   - R007+R007b (`113` entries): `41ab905abfb634242340c51c3ff0ce0d5fb70118367f9ce6a9a588fc24e44f3a`
+  - R009 (`943` entries): `b5867934533183db1e20f28a5ce4f24e5a42403869f292a66b46d97241b61a88`

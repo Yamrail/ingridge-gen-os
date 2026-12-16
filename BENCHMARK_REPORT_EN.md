@@ -1,10 +1,10 @@
-# Ingridge Generation OS Benchmark & Adaptive Routing Evidence Report (R001–R007b)
+# Ingridge Generation OS Benchmark & Adaptive Routing Evidence Report (R001–R009)
 
 - **Author / Copyright**: Takehiro Otsu / YamRail
 - **System Under Test**: Ingridge Generation OS (`Yamrail/ingridge-gen-os`, 11 zero-dependency Rust crates + `board-dag` R003)
 - **Claim Boundary**: Proof of static identity and fail-closed detection of degradation (no standalone "non-degradation" claim; `authority_effect: NONE`; final judgment belongs to Human Gate)
 - **Models Evaluated**: `openai/gpt-oss-20b` / `openai/gpt-oss-120b` (via OpenRouter; `temperature=0.0, top_p=1.0, seed=42`)
-- **Cumulative R003–R007b Spend**: **\$4.651893** (33,512 inference records sealed in SHA-256 hash-chained ledgers)
+- **Cumulative R003–R009 Spend**: **\$4.951547** (**34,455** inference records sealed in SHA-256 hash-chained ledgers)
 - **Sentry Agent Tracing Project**: [`ingridge-gen-os-python` (ID: `4512610129674240`)](https://yamrail.sentry.io/explore/traces/?project=4512610129674240)
 
 ---
@@ -22,9 +22,9 @@ In R006, we deterministically extracted ONLY the **6,871 items** that terminated
 | `20b_gsm8k` | 1,319 | 90.98% (1,200) | 93 | 93/93 | **95.45% (1,259)** | **+4.47 pt** | 10 | \$0.116623 | 57.33 / 75.37 |
 | `120b_gsm8k` | 1,319 | 92.49% (1,220) | 64 | 64/64 | **95.98% (1,266)** | **+3.49 pt** | 1 | \$0.138075 | 58.84 / 86.40 |
 | `20b_mmlu_pro` | 12,032 | 55.01% (6,619) | 3,928 | 3,928/3,928 | **70.14% (8,439)** | **+15.13 pt** | 1,035 | \$2.108728 | 69.11 / 142.20 |
-| `120b_mmlu_pro` | 12,032 | 63.39% (7,627) | 2,714 | 2,212/2,714 | **74.86% (9,007)** | **+11.47 pt** | 734* | \$2.175571 | 97.18 / 355.51 |
+| `120b_mmlu_pro` | 12,032 | 63.39% (7,627) | 2,714 | **2,714/2,714** (R006+R009) | **76.93% (9,256)** | **+13.54 pt** | 362 (3.0%) | \$2.401616 | 97.18 / 355.51 |
 
-> *Note*: The 502 unescalated `120b_mmlu_pro` items (stopped at the \$1.80 cap) are treated strictly as `UNKNOWN` without extrapolation; the 734 remaining `length` count includes 232 truncated among the 2,212 escalated items plus the 502 unescalated items.
+> *Note*: R009 Bucket 1 closed all 502 remaining `120b_mmlu_pro` items (2,714/2,714 = 100% escalated, 0 UNKNOWN across all 6,871 length-truncated items).
 
 ---
 
@@ -52,24 +52,23 @@ Targeting ONLY the **113 remaining GSM8K errors** after R006 (`20b`: 60 items, `
 
 ---
 
-## 4. Sentry Agent Tracing Verification (R001) & SHA-256 Ledger Provenance
+## 4. Sentry Agent Tracing Production Sweep (R001 + R009) & SHA-256 Ledger Provenance
 
-- **Sentry Agent Tracing Controlled Run (R001)**:
-  - Executed `openai/gpt-oss-20b` (MMLU-Pro `idx:0..4` × 2 modes = 10 traces, \$0.0005 spend) with 3-tier spans (`gen_ai.invoke_agent` → `gen_ai.chat` → `gen_ai.execute_tool`).
-  - Mode A (`max_tokens=64`): 3/5 correct, 2 `finish_reason=length` flagged with `reasoning_truncated=true`.
-  - Mode B (`max_tokens=512` + Ingridge Rust gates): **5/5 (100%)** correct, 5/5 `finish_reason=stop`, gate overhead p50 `45.31 ms`.
+- **Sentry Agent Tracing R001 Controlled Run**: 10 traces (Mode A `max_tokens=64` vs. Mode B `max_tokens=512` + Ingridge Rust gates, \$0.0005).
+- **Sentry Agent Tracing R009 Full-Instrumented Sweep**: Completed 100% of all 4 buckets (`120b_mmlu_pro` remaining 502 / GSM8K calc-gate 113 / `120b_humaneval` 164 [96.34%] / `20b_humaneval` 164 [95.12%]), flushing **943 transactions** (`gen_ai.invoke_agent`), **1,231 LLM spans** (`gen_ai.chat`), **222 tool spans** (`yr_calc_gate_eval`), and **943 deterministic gate spans** (`ingridge.deterministic_gate`) to Sentry for \$0.299654.
   - **Sentry Traces Direct Link**: https://yamrail.sentry.io/explore/traces/?project=4512610129674240
   - **Sentry AI Agents Direct Link**: https://yamrail.sentry.io/explore/agents/?project=4512610129674240
 
-### SHA-256 Hash-Chained Ledgers (Cumulative R003–R007b Spend: \$4.651893)
+### SHA-256 Hash-Chained Ledgers (Cumulative R003–R009 Spend: \$4.951547)
 
 | Artifact | Entries | Tail SHA-256 | Spend (USD) |
 |---|---:|---|---:|
 | `evidence/full_sweep_r003_ledger.jsonl` (R003+R004) | 27,030 | `a5a47140a01efd96dfda4c8b36d0153662975453e693aaec959f7b1d54045d7a` | \$2.796055 |
 | `evidence/length_escalation_r006_ledger.jsonl` (R006) | 6,369 | `3b438b8cbfbd7cfe39c4b0d1366f5358e0fc2eb17c31cf18865c6e998cda47ca` | \$1.799841 |
 | `evidence/calc_gate_ablation_r007_ledger.jsonl` (R007+R007b) | 113 | `41ab905abfb634242340c51c3ff0ce0d5fb70118367f9ce6a9a588fc24e44f3a` | \$0.055997 |
-| **Total (R003–R007b)** | **33,512** | — | **\$4.651893** |
-| `evidence/sentry_trace_r001_ledger.jsonl` (Sentry Mode B) | 5 | `02343340061a64afa1b66aaade7631cc019c130431d350257e6dee098dd6726a` | \$0.000500 |
+| `evidence/sentry_full_trace_r009_ledger.jsonl` (R009) | 943 | `b5867934533183db1e20f28a5ce4f24e5a42403869f292a66b46d97241b61a88` | \$0.299654 |
+| **Total (R003–R009)** | **34,455** | — | **\$4.951547** |
+| `evidence/sentry_trace_r001_ledger.jsonl` (Sentry R001 Mode B) | 5 | `02343340061a64afa1b66aaade7631cc019c130431d350257e6dee098dd6726a` | \$0.000500 |
 
-Summary JSONs: `evidence/full_sweep_final_r004.json`, `evidence/escalation_combined_r006.json`, `evidence/calc_gate_ablation_r007.json`, `evidence/sentry_trace_summary_r001.json`.  
-Reproducible scripts: `scripts/run_full_benchmark_sweep.py`, `scripts/run_length_escalation_r006.py`, `scripts/run_calc_gate_ablation_r007.py`, `scripts/run_sentry_agent_trace.py`.
+Summary JSONs: `evidence/full_sweep_final_r004.json`, `evidence/escalation_combined_r006.json`, `evidence/calc_gate_ablation_r007.json`, `evidence/sentry_full_trace_r009_summary.json`, `evidence/sentry_trace_summary_r001.json`.  
+Reproducible scripts: `scripts/run_full_benchmark_sweep.py`, `scripts/run_length_escalation_r006.py`, `scripts/run_calc_gate_ablation_r007.py`, `scripts/run_sentry_full_trace_r009.py`, `scripts/run_sentry_agent_trace.py`.

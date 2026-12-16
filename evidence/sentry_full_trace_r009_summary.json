@@ -1,0 +1,57 @@
+{
+  "spec_id": "YAMRAIL-INGRIDGE-GEN-OS-SENTRY-FULL-TRACE-R009",
+  "date_utc": "2026-12-16T10:50:58.753597+00:00",
+  "additional_budget_cap_usd": 0.35,
+  "r009_actual_spent_usd": 0.299654,
+  "cumulative_spent_usd_r003_to_r009": 4.951547,
+  "stop_reason": "COMPLETED_ALL_4_BUCKETS",
+  "sentry_transactions_sent_total": 943,
+  "sentry_llm_spans_sent_total": 1231,
+  "sentry_tool_spans_sent_total": 222,
+  "bucket_completion": {
+    "mmlu_pro_120b_remaining_502": {
+      "completed": 502,
+      "target": 502,
+      "correct": 249,
+      "accuracy": 0.496,
+      "escalate_to_frontier_or_rag_count": 130,
+      "spent_usd": 0.226045
+    },
+    "gsm8k_calc_113": {
+      "completed": 113,
+      "target": 113,
+      "correct": 23,
+      "accuracy": 0.2035,
+      "escalate_to_frontier_or_rag_count": 0,
+      "spent_usd": 0.032359
+    },
+    "humaneval_120b_164": {
+      "completed": 164,
+      "target": 164,
+      "correct": 158,
+      "accuracy": 0.9634,
+      "escalate_to_frontier_or_rag_count": 0,
+      "spent_usd": 0.025375
+    },
+    "humaneval_20b_164": {
+      "completed": 164,
+      "target": 164,
+      "correct": 156,
+      "accuracy": 0.9512,
+      "escalate_to_frontier_or_rag_count": 2,
+      "spent_usd": 0.015874
+    }
+  },
+  "mmlu_pro_120b_final_adaptive_accuracy_all_2714": {
+    "total_items": 12032,
+    "escalated_completed_r006_plus_r009": 2714,
+    "escalated_target_total": 2714,
+    "final_correct": 9256,
+    "final_accuracy": 0.7693,
+    "final_stop_count": 11667,
+    "final_remaining_length_count": 362
+  },
+  "r009_ledger_file": "evidence/sentry_full_trace_r009_ledger.jsonl",
+  "r009_ledger_entries_total": 943,
+  "r009_ledger_tail_sha256": "b5867934533183db1e20f28a5ce4f24e5a42403869f292a66b46d97241b61a88"
+}

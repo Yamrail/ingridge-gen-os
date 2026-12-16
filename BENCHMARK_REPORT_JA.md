@@ -1,10 +1,10 @@
-# Ingridge Generation OS ベンチマーク・適応ルーティング実証レポート（R001–R007b）
+# Ingridge Generation OS ベンチマーク・適応ルーティング実証レポート（R001–R009）
 
 - **著者 / 著作権**: Takehiro Otsu / YamRail
 - **対象基盤**: Ingridge Generation OS (`Yamrail/ingridge-gen-os`, 11 ゼロ依存 Rust クレート + `board-dag` R003)
 - **主張境界**: 静的同一性の証明と劣化の Fail-closed 検知（単独の「無劣化」主張なし・`authority_effect: NONE`・最終判断は Human Gate）
 - **対象モデル**: `openai/gpt-oss-20b` / `openai/gpt-oss-120b`（OpenRouter 経由・`temperature=0.0, top_p=1.0, seed=42`）
-- **R003–R007b 累計実消費額**: **\$4.651893**（全 33,512 推論レコードを SHA-256 連鎖台帳に固定）
+- **R003–R009 累計実消費額**: **\$4.951547**（全 **34,455** 推論レコードを SHA-256 連鎖台帳に固定）
 - **Sentry Agent Tracing 実測プロジェクト**: [`ingridge-gen-os-python` (ID: `4512610129674240`)](https://yamrail.sentry.io/explore/traces/?project=4512610129674240)
 
 ---
@@ -22,9 +22,9 @@ R004 では公式テストセット 3 種（HumanEval 164 問 / GSM8K test 1,319
 | `20b_gsm8k` | 1,319 | 90.98% (1,200) | 93 | 93/93 | **95.45% (1,259)** | **+4.47 pt** | 10 | \$0.116623 | 57.33 / 75.37 |
 | `120b_gsm8k` | 1,319 | 92.49% (1,220) | 64 | 64/64 | **95.98% (1,266)** | **+3.49 pt** | 1 | \$0.138075 | 58.84 / 86.40 |
 | `20b_mmlu_pro` | 12,032 | 55.01% (6,619) | 3,928 | 3,928/3,928 | **70.14% (8,439)** | **+15.13 pt** | 1,035 | \$2.108728 | 69.11 / 142.20 |
-| `120b_mmlu_pro` | 12,032 | 63.39% (7,627) | 2,714 | 2,212/2,714 | **74.86% (9,007)** | **+11.47 pt** | 734* | \$2.175571 | 97.18 / 355.51 |
+| `120b_mmlu_pro` | 12,032 | 63.39% (7,627) | 2,714 | **2,714/2,714** (R006+R009) | **76.93% (9,256)** | **+13.54 pt** | 362 (3.0%) | \$2.401616 | 97.18 / 355.51 |
 
-> *注記*: `120b_mmlu_pro` の未昇格 502 問（\$1.80 上限停止分）は外挿せず未実測（UNKNOWN）として扱い、残存 `length` 734 件には既実行 2,212 件中の 232 件と未昇格 502 件を含む。
+> *注記*: R009 バケット 1 により R006 未昇格だった `120b_mmlu_pro` 残り 502 問が 100% 完走し、全 6,871 問の `length` エスカレーションにおける UNKNOWN は 0 件となった。
 
 ---
 
@@ -52,24 +52,23 @@ R006 統合後も GSM8K で不正解として残った全 **113 問**（`20b`: 6
 
 ---
 
-## 4. Sentry Agent Tracing 対照検証（R001）および全 SHA-256 証跡一覧
+## 4. Sentry Agent Tracing 実戦規模スイープ（R001 + R009）および全 SHA-256 証跡一覧
 
-- **Sentry Agent Tracing 対照検証（R001）**:
-  - `openai/gpt-oss-20b`（MMLU-Pro `idx:0..4` × 2 モード = 10 トレース、実消費 \$0.0005）を 3 階層スパン（`gen_ai.invoke_agent` → `gen_ai.chat` → `gen_ai.execute_tool`）で計測。
-  - Mode A (`max_tokens=64`): 正答 3/5・`finish_reason=length` 2 件を `reasoning_truncated=true` タグで検知。
-  - Mode B (`max_tokens=512` + Ingridge 決定論 Rust ゲート): 正答 **5/5 (100%)**・`finish_reason=stop` 5/5・ゲート遅延 p50 `45.31 ms`。
+- **Sentry Agent Tracing R001 対照検証**: 10 トレース（Mode A `max_tokens=64` vs Mode B `max_tokens=512` + Ingridge Rust ゲート、\$0.0005）。
+- **Sentry Agent Tracing R009 フル計装スイープ**: 全 4 バケット（`120b_mmlu_pro` 残 502 問 / GSM8K 計算器オフロード 113 問 / `120b_humaneval` 164 問 [96.34%] / `20b_humaneval` 164 問 [95.12%]）を 100% 完走し、**943 トランザクション**（`gen_ai.invoke_agent`）・**1,231 LLM スパン**（`gen_ai.chat`）・**222 ツールスパン**（`yr_calc_gate_eval`）・**943 決定論ゲートスパン**（`ingridge.deterministic_gate`）を Sentry へ送信・フラッシュ完了（実消費 \$0.299654）。
   - **Sentry Traces 直リンク**: https://yamrail.sentry.io/explore/traces/?project=4512610129674240
   - **Sentry AI Agents 直リンク**: https://yamrail.sentry.io/explore/agents/?project=4512610129674240
 
-### SHA-256 連鎖台帳・集計証跡一覧（累計実消費: \$4.651893）
+### SHA-256 連鎖台帳・集計証跡一覧（累計実消費: \$4.951547）
 
 | 証跡ファイル | エントリ数 | 末尾 SHA-256 | 消費額 (USD) |
 |---|---:|---|---:|
 | `evidence/full_sweep_r003_ledger.jsonl` (R003+R004) | 27,030 | `a5a47140a01efd96dfda4c8b36d0153662975453e693aaec959f7b1d54045d7a` | \$2.796055 |
 | `evidence/length_escalation_r006_ledger.jsonl` (R006) | 6,369 | `3b438b8cbfbd7cfe39c4b0d1366f5358e0fc2eb17c31cf18865c6e998cda47ca` | \$1.799841 |
 | `evidence/calc_gate_ablation_r007_ledger.jsonl` (R007+R007b) | 113 | `41ab905abfb634242340c51c3ff0ce0d5fb70118367f9ce6a9a588fc24e44f3a` | \$0.055997 |
-| **R003–R007b 合計** | **33,512** | — | **\$4.651893** |
-| `evidence/sentry_trace_r001_ledger.jsonl` (Sentry Mode B) | 5 | `02343340061a64afa1b66aaade7631cc019c130431d350257e6dee098dd6726a` | \$0.000500 |
+| `evidence/sentry_full_trace_r009_ledger.jsonl` (R009) | 943 | `b5867934533183db1e20f28a5ce4f24e5a42403869f292a66b46d97241b61a88` | \$0.299654 |
+| **R003–R009 合計** | **34,455** | — | **\$4.951547** |
+| `evidence/sentry_trace_r001_ledger.jsonl` (Sentry R001 Mode B) | 5 | `02343340061a64afa1b66aaade7631cc019c130431d350257e6dee098dd6726a` | \$0.000500 |
 
-集計 JSON: `evidence/full_sweep_final_r004.json`, `evidence/escalation_combined_r006.json`, `evidence/calc_gate_ablation_r007.json`, `evidence/sentry_trace_summary_r001.json`。
-再現スクリプト: `scripts/run_full_benchmark_sweep.py`, `scripts/run_length_escalation_r006.py`, `scripts/run_calc_gate_ablation_r007.py`, `scripts/run_sentry_agent_trace.py`。
+集計 JSON: `evidence/full_sweep_final_r004.json`, `evidence/escalation_combined_r006.json`, `evidence/calc_gate_ablation_r007.json`, `evidence/sentry_full_trace_r009_summary.json`, `evidence/sentry_trace_summary_r001.json`。
+再現スクリプト: `scripts/run_full_benchmark_sweep.py`, `scripts/run_length_escalation_r006.py`, `scripts/run_calc_gate_ablation_r007.py`, `scripts/run_sentry_full_trace_r009.py`, `scripts/run_sentry_agent_trace.py`。
