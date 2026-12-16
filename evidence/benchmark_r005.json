@@ -1,0 +1,87 @@
+{
+  "spec_id": "YAMRAIL-INGRIDGE-GEN-OS-FREE-MODEL-BENCHMARK-R001",
+  "date_utc": "2026-12-16T05:40:54.640365+00:00",
+  "cost_usd_total": 0.0,
+  "env_probe": {
+    "GROQ_API_KEY_SET": true,
+    "OPENROUTER_API_KEY_SET": true,
+    "GEMINI_API_KEY_SET": false,
+    "LOCAL_OLLAMA_AVAILABLE": false
+  },
+  "decode_profile": {
+    "temperature": 0.0,
+    "top_p": 1.0,
+    "seed": 42
+  },
+  "ingridge_gates_invoked": [
+    "yr-utf8-geom",
+    "yr-bandog",
+    "yr-calc-gate",
+    "sha256_chained_ledger"
+  ],
+  "ledger_tail_sha256": "5f0bb0103601a04c7e55f157ac1d0cfeb576f5bcac078be2ff612e9a3cfd9c2a",
+  "models": [
+    {
+      "backend": "groq_free",
+      "model_id": "openai/gpt-oss-120b",
+      "cost_usd": 0.0,
+      "status": "COMPLETED",
+      "speed": {
+        "samples": 10,
+        "ttft_ms_p50": 399.33,
+        "ttft_ms_p95": 520.44,
+        "throughput_tok_s_p50": 492.05,
+        "throughput_tok_s_p95": 515.78,
+        "e2e_ms_p50": 687.3,
+        "e2e_ms_p95": 875.31,
+        "ingridge_gate_overhead_ms_p50": 38.56,
+        "ingridge_gate_overhead_ms_p95": 204.98
+      },
+      "reasoning": {
+        "gsm8k_passed": 30,
+        "gsm8k_total": 30,
+        "gsm8k_acc": 1.0,
+        "humaneval_passed": 20,
+        "humaneval_total": 20,
+        "humaneval_pass_at_1": 1.0,
+        "mmlu_pro_passed": 16,
+        "mmlu_pro_total": 30,
+        "mmlu_pro_acc": 0.5333
+      }
+    },
+    {
+      "backend": "groq_free",
+      "model_id": "openai/gpt-oss-20b",
+      "cost_usd": 0.0,
+      "status": "COMPLETED",
+      "speed": {
+        "samples": 10,
+        "ttft_ms_p50": 403.36,
+        "ttft_ms_p95": 474.51,
+        "throughput_tok_s_p50": 787.36,
+        "throughput_tok_s_p95": 1014.58,
+        "e2e_ms_p50": 593.53,
+        "e2e_ms_p95": 684.21,
+        "ingridge_gate_overhead_ms_p50": 41.22,
+        "ingridge_gate_overhead_ms_p95": 52.58
+      },
+      "reasoning": {
+        "gsm8k_passed": 30,
+        "gsm8k_total": 30,
+        "gsm8k_acc": 1.0,
+        "humaneval_passed": 18,
+        "humaneval_total": 20,
+        "humaneval_pass_at_1": 0.9,
+        "mmlu_pro_passed": 17,
+        "mmlu_pro_total": 30,
+        "mmlu_pro_acc": 0.5667
+      }
+    },
+    {
+      "backend": "openrouter_free",
+      "model_id": "google/gemma-4-26b-a4b-it:free",
+      "cost_usd": 0.0,
+      "status": "UNAVAILABLE:RATE_LIMIT_EXHAUSTED"
+    }
+  ]
+}
