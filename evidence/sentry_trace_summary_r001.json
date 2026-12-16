@@ -1,0 +1,172 @@
+{
+  "spec_id": "YAMRAIL-INGRIDGE-GEN-OS-SENTRY-AGENT-TRACING-R001",
+  "date_utc": "2026-12-16T07:04:26.502435+00:00",
+  "model_id": "openai/gpt-oss-20b",
+  "provider": "openrouter",
+  "sentry_sdk_version": "3.1.0",
+  "openai_sdk_version": "3.71.0",
+  "requests_executed": 10,
+  "traces_flushed": 10,
+  "estimated_cost_usd": 0.0005,
+  "budget_cap_usd": 0.02,
+  "stopped_early_reason": null,
+  "mode_a_truncated_summary": {
+    "conversation_id": "ingridge-r001-mode-a-baseline-max64",
+    "max_tokens": 64,
+    "completed": 5,
+    "correct": 3,
+    "finish_reason_length_count": 2,
+    "finish_reason_stop_count": 3,
+    "avg_completion_tokens": 56.2
+  },
+  "mode_b_ingridge_512_summary": {
+    "conversation_id": "ingridge-r001-mode-b-ingridge-max512",
+    "max_tokens": 512,
+    "completed": 5,
+    "correct": 5,
+    "finish_reason_stop_count": 5,
+    "finish_reason_length_count": 0,
+    "avg_completion_tokens": 82.4,
+    "gate_overhead_ms_p50": 45.31,
+    "gate_overhead_ms_p95": 211.33,
+    "all_gates_passed": true,
+    "ledger_file": "evidence/sentry_trace_r001_ledger.jsonl",
+    "ledger_tail_sha256": "02343340061a64afa1b66aaade7631cc019c130431d350257e6dee098dd6726a"
+  },
+  "items": {
+    "mode_a_baseline_truncated": [
+      {
+        "idx": 0,
+        "expected": "C",
+        "pass": true,
+        "finish_reason": "stop",
+        "prompt_tokens": 163,
+        "completion_tokens": 43,
+        "elapsed_ms": 1331.67,
+        "cost_usd": 4.319e-05,
+        "gate_ok": null,
+        "gate_ms": null,
+        "sha256_ledger_head": null
+      },
+      {
+        "idx": 1,
+        "expected": "B",
+        "pass": false,
+        "finish_reason": "length",
+        "prompt_tokens": 242,
+        "completion_tokens": 64,
+        "elapsed_ms": 810.14,
+        "cost_usd": 4.98e-05,
+        "gate_ok": null,
+        "gate_ms": null,
+        "sha256_ledger_head": null
+      },
+      {
+        "idx": 2,
+        "expected": "E",
+        "pass": false,
+        "finish_reason": "length",
+        "prompt_tokens": 167,
+        "completion_tokens": 64,
+        "elapsed_ms": 694.01,
+        "cost_usd": 5.143e-05,
+        "gate_ok": null,
+        "gate_ms": null,
+        "sha256_ledger_head": null
+      },
+      {
+        "idx": 3,
+        "expected": "A",
+        "pass": true,
+        "finish_reason": "stop",
+        "prompt_tokens": 172,
+        "completion_tokens": 57,
+        "elapsed_ms": 693.37,
+        "cost_usd": 4.976e-05,
+        "gate_ok": null,
+        "gate_ms": null,
+        "sha256_ledger_head": null
+      },
+      {
+        "idx": 4,
+        "expected": "F",
+        "pass": true,
+        "finish_reason": "stop",
+        "prompt_tokens": 157,
+        "completion_tokens": 53,
+        "elapsed_ms": 697.67,
+        "cost_usd": 4.577e-05,
+        "gate_ok": null,
+        "gate_ms": null,
+        "sha256_ledger_head": null
+      }
+    ],
+    "mode_b_ingridge_guarded_512": [
+      {
+        "idx": 0,
+        "expected": "C",
+        "pass": true,
+        "finish_reason": "stop",
+        "prompt_tokens": 163,
+        "completion_tokens": 43,
+        "elapsed_ms": 700.72,
+        "cost_usd": 4.319e-05,
+        "gate_ok": true,
+        "gate_ms": 211.33,
+        "sha256_ledger_head": "5592f994fc62787ddb8a4b77c15c6ffbd632ecdb2fb03cad96fe80a4e64a5f75"
+      },
+      {
+        "idx": 1,
+        "expected": "B",
+        "pass": true,
+        "finish_reason": "stop",
+        "prompt_tokens": 242,
+        "completion_tokens": 199,
+        "elapsed_ms": 879.11,
+        "cost_usd": 0.00011278,
+        "gate_ok": true,
+        "gate_ms": 68.29,
+        "sha256_ledger_head": "23793fe02acc6ba0e16af82602d34828961efb3dfdf50571f555a7f2cde0971b"
+      },
+      {
+        "idx": 2,
+        "expected": "E",
+        "pass": true,
+        "finish_reason": "stop",
+        "prompt_tokens": 164,
+        "completion_tokens": 60,
+        "elapsed_ms": 550.94,
+        "cost_usd": 2.948e-05,
+        "gate_ok": true,
+        "gate_ms": 45.31,
+        "sha256_ledger_head": "812324734a303e27327e5195c423d526f98a9c16a4c13994997f34fb9a028615"
+      },
+      {
+        "idx": 3,
+        "expected": "A",
+        "pass": true,
+        "finish_reason": "stop",
+        "prompt_tokens": 169,
+        "completion_tokens": 57,
+        "elapsed_ms": 621.81,
+        "cost_usd": 2.893e-05,
+        "gate_ok": true,
+        "gate_ms": 43.37,
+        "sha256_ledger_head": "2751e3bce0cbecbe4c26870f188cda1f6c6f72fc1ecb54aaa2c8d02e57bb7abe"
+      },
+      {
+        "idx": 4,
+        "expected": "F",
+        "pass": true,
+        "finish_reason": "stop",
+        "prompt_tokens": 157,
+        "completion_tokens": 53,
+        "elapsed_ms": 612.95,
+        "cost_usd": 4.577e-05,
+        "gate_ok": true,
+        "gate_ms": 39.77,
+        "sha256_ledger_head": "02343340061a64afa1b66aaade7631cc019c130431d350257e6dee098dd6726a"
+      }
+    ]
+  }
+}

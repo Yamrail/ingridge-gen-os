@@ -1,0 +1,75 @@
+{
+  "spec_id": "YAMRAIL-INGRIDGE-GEN-OS-CALC-GATE-ABLATION-R007",
+  "date_utc": "2026-12-16T09:19:07.498189+00:00",
+  "additional_budget_cap_usd": 0.03,
+  "r007_actual_spent_usd": 0.055997,
+  "cumulative_spent_usd_r003_to_r007": 4.651893,
+  "stop_reason": "COMPLETED_ALL_REMAINING_GSM8K_ERRORS",
+  "gsm8k_remaining_errors_tested": {
+    "20b_tested": 60,
+    "20b_rescued": 11,
+    "120b_tested": 53,
+    "120b_rescued": 16
+  },
+  "gsm8k_4stage_attribution": {
+    "20b": {
+      "model_id": "openai/gpt-oss-20b",
+      "total_items": 1319,
+      "stage_0_uncontrolled_reference": "UNKNOWN (not executed on full 1,319 GSM8K)",
+      "stage_1_r004_512_format_gate": {
+        "correct": 1200,
+        "accuracy": 0.9098,
+        "spent_usd": 0.097596
+      },
+      "stage_2_r006_length_escalation_2048": {
+        "correct": 1259,
+        "accuracy": 0.9545,
+        "delta_vs_stage_1_pct_points": 4.47,
+        "additional_spent_usd": 0.019027,
+        "cumulative_spent_usd": 0.116623
+      },
+      "stage_3_r007_calc_gate_offload": {
+        "errors_tested": 60,
+        "errors_rescued": 11,
+        "avg_tool_calls_per_item": 1.95,
+        "correct": 1270,
+        "accuracy": 0.9629,
+        "delta_vs_stage_2_pct_points": 0.84,
+        "delta_vs_stage_1_pct_points": 5.31,
+        "additional_spent_usd": 0.033868,
+        "cumulative_spent_usd": 0.150491
+      }
+    },
+    "120b": {
+      "model_id": "openai/gpt-oss-120b",
+      "total_items": 1319,
+      "stage_0_uncontrolled_reference": "UNKNOWN (not executed on full 1,319 GSM8K)",
+      "stage_1_r004_512_format_gate": {
+        "correct": 1220,
+        "accuracy": 0.9249,
+        "spent_usd": 0.124045
+      },
+      "stage_2_r006_length_escalation_2048": {
+        "correct": 1266,
+        "accuracy": 0.9598,
+        "delta_vs_stage_1_pct_points": 3.49,
+        "additional_spent_usd": 0.014031,
+        "cumulative_spent_usd": 0.138075
+      },
+      "stage_3_r007_calc_gate_offload": {
+        "errors_tested": 53,
+        "errors_rescued": 16,
+        "avg_tool_calls_per_item": 2.13,
+        "correct": 1282,
+        "accuracy": 0.9719,
+        "delta_vs_stage_2_pct_points": 1.21,
+        "delta_vs_stage_1_pct_points": 4.7,
+        "additional_spent_usd": 0.022129,
+        "cumulative_spent_usd": 0.160204
+      }
+    }
+  },
+  "r007_ledger_file": "evidence/calc_gate_ablation_r007_ledger.jsonl",
+  "r007_ledger_entries_total": 113,
+  "r007_ledger_tail_sha256": "41ab905abfb634242340c51c3ff0ce0d5fb70118367f9ce6a9a588fc24e44f3a"
+}
