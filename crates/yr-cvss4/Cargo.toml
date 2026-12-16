@@ -1,0 +1,12 @@
+[package]
+name = "yr-cvss4"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency deterministic CVSS v4.0 parser, scorer, and vector diff library + CLI (YamRail Q017)"
+license = "Apache-2.0"
+
+[dependencies]
+# Intentionally empty: zero runtime dependencies, std-only, offline & WASM-ready.
+
+[dev-dependencies]
+# Intentionally empty.

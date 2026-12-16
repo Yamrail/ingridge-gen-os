@@ -1,0 +1,9 @@
+[package]
+name = "yr-gen-supervisor"
+version = "0.1.0"
+edition = "2021"
+description = "YamRail Ingridge Generation OS supervisor: immutable generation bundles, self-probed runtime snapshots, yr-env-gate enforcement, OS isolation, atomic rollback, and N-02 hash-chained audit ledger. Zero external dependencies."
+license = "Apache-2.0"
+
+[dependencies]
+# Intentionally empty: std-only, zero external crates, offline fail-closed.

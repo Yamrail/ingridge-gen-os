@@ -1,0 +1,63 @@
+order: YR_BOARD_FENCE_20261215
+date: "2026-12-15"
+status: PROTOTYPE
+final_judgment: HUMAN_REVIEW_REQUIRED
+source: "ユーザー 2026-12-15: 速報の賞味期限は版。版上げ (0.x x-up) 時に対応必須、確定せず次段階へ行ったらIssue行き＋カラーコーンで囲う。版上げ後はSieve必ず、公開するならSieveで見えた所は塞ぐ/囲う。囲いの札に周囲への依存関係を独立で書く (外す時にうっかり型モデルが見落とさないため)。Mootとの二重管理回避"
+target: ~/workspace/prototypes/board-dag/board.py
+
+implementation:
+  fence_tag:
+    type: "FenceTag (frozen dataclass)。札は直接編集できない"
+    fields: "node_id / reason_code (固定語彙 FLASH_UNCONFIRMED・SIEVE_FINDING・KNOWN_HOLE・OTHER、未知は拒否) / issue_pointer (必須。指し先のない囲いは放置と区別できない) / fenced_at_version / upstream・downstream (直接) / downstream_transitive (開く範囲) / neighbor_snapshot (周囲ノードの囲った時点の状態・格・深刻度・概算格)"
+    dependency_source: "DAGから導出したスナップショット。fence() は依存リスト引数を受け付けない (札側で依存を盛る/削る経路を作らない)。依存を変える経路はDAG側のみ: add(depends_on) と add_dependency (循環・自己依存・重複・未知ノードは拒否。依存削除APIは置かない)"
+    moot_double_management: "正本はDAG、札は導出+参照。囲った後にDAGが変わったら fence_view が drift (upstream/downstream の追加・削除) を信号として出す。札のスナップショット自体は書き換わらない"
+    missing_dependency: "盤面に無い依存先 (前方参照) も札に書き、状態 missing・未解決として扱う。盤面の面 (text/HTML/frontier/value) が前方参照で落ちないよう fail-closed 側に寄せた"
+  unfence:
+    procedure: "解除手続き (fail-closed)。checked_dependencies が現在の周囲依存 (upstream+downstream直接) のDAG導出集合と完全一致 / 依存先 (upstream) が全てdone / flash未確定でない / reason_code / 解決の指し先 (Issue自体では代替不可) / JSONL台帳 (fence_ledger_path) が全て必須。どれか欠けたら囲いは残り、塞ぎ理由を全て列挙して拒否する"
+    drift_guard: "囲った後に増えた依存を照合リストに入れ忘れると missing を明示して拒否 (古い札の記憶では通らない)"
+    downstream_unresolved: "信号として解除レコードに残すが、解除自体は塞がない (塞いでいる先の作業が残るのは通常状態)。この解釈は要人間判断"
+    asymmetry: "囲うのは即時 (台帳未設定でも止めない)、外すのは台帳必須。警報は速く、解除は慎重に。台帳書込み失敗時は状態不変 (先に書く、encoding=utf-8明示)"
+  version_bump_gate:
+    rule: "0.x x-up (minor/major上昇) 時、High以上のflash未確定は確定済みかIssue行き＋囲い済みでないと版上げHOLD (版は変わらない)。patch上昇はゲート対象外だがflash一覧は信号に残す。現在の版が未設定では版上げ不可 (基準なしの版上げはゲート迂回)"
+    gate_scope: "High以上のflashのみ。Medium以下のflashは flash_below_gate_scope として信号に残すが囲い必須にしない (囲いの量産・承認疲労防止)。線引きは要人間判断"
+    sieve_after_bump: "x-up後は sieve_required。Sieve未実行のまま次のx-upは重ねられない (SIEVE_PENDING_FROM_PREVIOUS_BUMP)"
+  sieve_publish_gate:
+    record_sieve_run: "findingは盤面のノードであること (見えた所が文章の中に消えないよう先に札を置く) とSieveレシート指し先が必須"
+    publish_gate: "現行版でSieve未実行 / Sieve finding未処理 (doneで塞いでもfenceで囲ってもいない) / High以上flash未囲い、のいずれかでHOLD。囲われたflash・findingは信号に残したままPASS (囲いが見える状態での公開)"
+  display:
+    rule: "カラーコーン囲いは深刻度集約より優先して個別表示 (Medium以下でも件数に沈めない)。テキスト・HTMLとも0件でも常設。Critical/High行に[囲い]印。severity_view / to_dict に囲い・公開ゲート信号を含む。render_text先頭に版と公開ゲート判定"
+
+verification:
+  tests:
+    new_file: test_board_fence.py
+    new_tests: 28
+    total: "81件全通過 (深刻度17 + 付与規律19 + 速報格17 + 囲い札28)"
+    coverage:
+      - "札の依存導出 (直接+推移+周囲スナップショット)、理由語彙・Issue指し先必須、二重囲い拒否"
+      - "札frozen・fence()に依存引数なし (二重管理経路なし)、DAG変更後のdrift信号と札不変"
+      - "add_dependency の循環・自己依存・重複・未知拒否、addの自己依存拒否"
+      - "前方参照の依存先が札に書かれ未解決として解除を塞ぐ、盤面の面が落ちない"
+      - "解除拒否系: flash未確定 / 照合リスト不一致 (下流見落とし含む) / upstream未解決 / 理由・指し先・台帳欠落 / 解決指し先=Issue。いずれも囲い残存"
+      - "解除成功: 確定+照合完全一致+理由/指し先+台帳記録、下流未解決は信号として記録"
+      - "drift後の解除は現在の依存での照合必須 (missing明示)"
+      - "台帳書込み失敗時に囲われない (状態不変)"
+      - "版上げゲート: flash未囲いHOLD・版不変 / 囲い済みPASS+Sieve必須 / 確定済みPASS / patchは対象外だが信号残存 / Medium以下flashは対象外だが信号残存 / 不正版・非版上げ・版未設定拒否 / Sieve未実行での版上げ重ね拒否"
+      - "公開ゲート: Sieve前HOLD / finding未処理HOLD→囲ってPASS / finding doneは塞いだ扱い / flash未囲いHOLD / Sieve記録の指し先・盤面ノード必須"
+      - "表示: 囲い箱0件常設、Medium囲いの個別表示、High[囲い]印、to_dict同梱"
+  sample:
+    main_board: "version=0.5.3、u_key_custody (Critical 9.1速報) をIssue行き＋囲い。公開ゲートHOLD (Sieve未実行 + High flash未囲い4件を明示)"
+    demo: "版上げHOLD (flash未囲い) → 囲い (札の依存はDAG導出) → 版上げPASS・公開HOLD (Sieve前) → Sieve finding未処理HOLD → finding囲って公開PASS → 下流見落とし解除拒否 → 確定+照合+理由/指し先付き解除、台帳5レコード"
+    regenerated: [board_factory.html, board_factory.json]
+    incidental_fix: "sample_factory.py の /tmp ハードコード3箇所を tempfile.gettempdir() へ、HTML/JSON/台帳読み書きに encoding=utf-8 明示 (既知のWindows予測失敗のうちサンプル側。board.py側の新規台帳書込みもutf-8明示)"
+
+unanswered_or_unknown:
+  - "downstream未解決が解除を塞がない解釈は設計判断。依存先 (upstream) 未解決のみが解除を塞ぐ。要人間判断"
+  - "Medium以下flashを版上げゲート対象外にした線引きは設計判断 (信号には残す)。要人間判断"
+  - "公開ゲートが現行版Sieveを常に要求する強さ (patch公開でもSieve必須) は設計判断。要人間判断"
+  - "fence_reason固定語彙は試作候補で確定語彙ではない。解除reason_codeの語彙も未決 (自由文字列、存在のみ必須)"
+  - "Issue指し先の実在は未検証 (文字列の存在のみ必須)。Issue側の状態 (open/closed) と盤面の同期経路は未実装"
+  - "依存の削除APIは置いていない (消して解除を通す経路を作らないため)。正当な依存削除の手続き (理由+指し先+台帳か) は未決"
+  - "ノード状態の遷移経路 (done化) は盤面試作の範囲外。upstream解決は状態がdoneであることのみで判定し、完了主張の検証 (F3) とは未接続"
+  - "mutable dataclass直接書き換え (edges/fences/version等の直接操作) は従来どおり防げない。API経路の規律のみ"
+  - "速報の時間軸の有効期限・確定猶予、速報が外れた率の集計は従来どおり未決 (版軸の賞味期限のみ実装)"
+  - "Sieve自体の実行・finding検出は盤面の外。盤面はSieveレシートの指し先とfindingの処理状態の信号のみ持つ"

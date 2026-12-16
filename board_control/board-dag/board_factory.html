@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="ja"><meta charset="utf-8">
+<title>盤面 — Factory Gate</title>
+<style>body{font-family:sans-serif}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px}.unlisted{border:2px dashed #999;padding:8px;margin:12px 0}.fence{border:2px solid #e67e22;padding:8px;margin:12px 0}</style>
+<h1>盤面 — Factory Gate</h1>
+<h2>深刻度 — Critical全数 / High概要 / Medium以下件数</h2>
+<h3>Critical 全数 1件</h3>
+<table><tr><th>id</th><th>件名</th><th>CVSS概算</th><th>格</th><th>状態</th><th>理由</th><th>概要</th><th>詳細</th><th>根拠</th><th>付与者</th><th>指し先</th></tr><tr><td>u_key_custody [囲い]</td><td>本番署名鍵の保管・定数時間</td><td>9.1 (速報)</td><td>execution</td><td>undecided</td><td>KEY_CUSTODY_UNDECIDED</td><td>本番署名鍵の保管方法と定数時間性が未決</td><td>鍵漏洩時は署名遷移全体の信頼が崩れるためCritical全数表示</td><td>KEY_COMPROMISE</td><td>sample</td><td>sample_factory.py#u_key_custody</td></tr></table>
+<h3>High 概要 5件</h3>
+<table><tr><th>id</th><th>概要</th><th>CVSS概算</th><th>根拠</th><th>付与者</th><th>指し先</th></tr><tr><td>prod_signing</td><td>本番署名系実装: 鍵保管(Critical)と共署要否(High)に塞がれている</td><td>8.2 (速報)</td><td>KEY_COMPROMISE</td><td>sample</td><td>sample_factory.py#prod_signing</td></tr><tr><td>factory_prod</td><td>Factory本番化判断: 署名系・Capability・freeze hashの先</td><td>7.9 (速報)</td><td>OTHER</td><td>sample</td><td>sample_factory.py#factory_prod</td></tr><tr><td>local_verify</td><td>ローカル実機検証: clippy既知8件の裏に新規22件、網羅検査で解消確認</td><td>7.8 (確定)</td><td>OTHER</td><td>sample</td><td>sample_factory.py#local_verify</td></tr><tr><td>u_cosign</td><td>物差し版リセットの共署要否: 実行格が解ける範囲は盤面で判定可能</td><td>7.5 (速報)</td><td>EVIDENCE_FORGERY</td><td>sample</td><td>sample_factory.py#u_cosign</td></tr><tr><td>u_budget</td><td>予算単位と上限が未決: 分割・再発行による総量破綻の入口</td><td>7.1 (速報)</td><td>BUDGET_BREACH</td><td>sample</td><td>sample_factory.py#u_budget</td></tr></table>
+<h3>Medium以下 件数のみ</h3>
+<p>medium=4 / low=2 / none=2</p>
+<div class="unlisted"><h3>未掲載 9件</h3><p>容量落ち(capacity_dropped) 8件（表示順の問題）: high_overflow=0 / medium=4 / low=2 / none=2</p><p>未掘(not_yet_dug) 1件（確認未完了）: undug_scope=1 / awaiting_classification=0</p></div>
+<div class="fence"><h3>カラーコーン囲い 1件</h3><table><tr><th>id</th><th>理由</th><th>Issue</th><th>依存先(upstream)</th><th>塞ぐ先(downstream)</th><th>未解決依存先</th></tr><tr><td>u_key_custody</td><td>FLASH_UNCONFIRMED</td><td>sample_factory.py#u_key_custody-issue</td><td>-</td><td>prod_signing</td><td>-</td></tr></table></div>
+<h2>未決棚</h2>
+<table><tr><th>id</th><th>未決</th><th>格</th><th>深刻度</th><th>開く範囲</th><th>張り替え判定</th></tr><tr><td>u_cosign</td><td>版変更リセットに人間共署が要るか</td><td>execution</td><td>high</td><td>2 (実行2)</td><td>HUMAN_COSIGN_REQUIRED</td></tr><tr><td>u_key_custody</td><td>本番署名鍵の保管・定数時間</td><td>execution</td><td>critical</td><td>2 (実行2)</td><td>HUMAN_COSIGN_REQUIRED</td></tr><tr><td>u_budget</td><td>予算単位・上限</td><td>execution</td><td>high</td><td>2 (実行2)</td><td>HUMAN_COSIGN_REQUIRED</td></tr></table>
+<p>Medium以下未決 3件（件数のみ、未掲載に含む）</p>
+<h2>frontier</h2><ul><li>local_verify: ローカル実機検証 (clippy/87/hash)</li><li>undug_scope: 未掘範囲 (例: 本番運用系の網羅検査未実施)</li></ul>
+<p>Medium以下frontier 0件（件数のみ）</p>
+</html>

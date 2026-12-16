@@ -1,0 +1,345 @@
+//! Layer 3: yr-gen-supervisor boot sequence, BC-D01 oracle regression, BC-D02 invariant check,
+//! and automatic atomic rollback controller.
+
+use crate::isolation::{current_isolation_profile, run_isolated_worker, VolatileSandbox, WorkerExecSpec};
+use crate::ledger::{append_ledger, EventType, LedgerEventInput};
+use crate::probe::HostProbeConfig;
+use crate::sha256::sha256_file_hex;
+use crate::store::{atomic_rollback, generation_dir, read_current, read_previous, verify_generation};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+pub struct SupervisorConfig {
+    pub root_dir: PathBuf,
+    pub env_gate_bin: PathBuf,
+    pub ledger_path: PathBuf,
+    pub sandbox_base_dir: PathBuf,
+    pub worker_program: PathBuf,
+    pub worker_args: Vec<String>,
+    pub probe_config: HostProbeConfig,
+    pub memory_limit_bytes: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct BootOutcome {
+    pub verdict: String,
+    pub active_generation: String,
+    pub rolled_back_to: Option<String>,
+    pub environment_manifest_sha256: String,
+    pub boot_eligible: bool,
+    pub reason: String,
+    pub worker_stdout: String,
+}
+
+/// Extract a JSON string value by key from yr-env-gate's deterministic single-line JSON output.
+fn extract_json_str(json: &str, key: &str) -> Option<String> {
+    let pat = format!("\"{key}\":\"");
+    let start = json.find(&pat)? + pat.len();
+    let rest = &json[start..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string())
+}
+
+fn extract_json_bool(json: &str, key: &str) -> Option<bool> {
+    let pat = format!("\"{key}\":");
+    let start = json.find(&pat)? + pat.len();
+    let rest = json[start..].trim_start();
+    if rest.starts_with("true") {
+        Some(true)
+    } else if rest.starts_with("false") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// BC-D01 fixed oracle regression: reads `oracles/oracle_cases.tsv` (lines: `expected_token\texpected_file`)
+/// and verifies every oracle invariant against the generation bundle before worker launch.
+fn run_bc_d01_oracle(gdir: &Path) -> Result<(), String> {
+    let oracle_file = gdir.join("oracles").join("oracle_cases.tsv");
+    if !oracle_file.is_file() {
+        return Err("BC-D01 missing oracles/oracle_cases.tsv".to_string());
+    }
+    let content = fs::read_to_string(&oracle_file).map_err(|e| e.to_string())?;
+    let mut checked = 0usize;
+    for (idx, line) in content.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.split('\t');
+        let rel_file = parts
+            .next()
+            .ok_or_else(|| format!("BC-D01 malformed oracle line {}", idx + 1))?;
+        let must_contain = parts
+            .next()
+            .ok_or_else(|| format!("BC-D01 malformed oracle token line {}", idx + 1))?;
+        let target = gdir.join(rel_file);
+        let body = fs::read_to_string(&target)
+            .map_err(|e| format!("BC-D01 oracle target unreadable ({rel_file}): {e}"))?;
+        if !body.contains(must_contain) {
+            return Err(format!(
+                "BC-D01 oracle regression failed on {rel_file}: missing {must_contain:?}"
+            ));
+        }
+        checked += 1;
+    }
+    if checked == 0 {
+        return Err("BC-D01 oracle_cases.tsv contained zero assertions".to_string());
+    }
+    Ok(())
+}
+
+/// BC-D02 runtime output invariant check against `rules/invariants.txt`.
+fn check_bc_d02_invariants(gdir: &Path, worker_stdout: &str) -> Result<(), String> {
+    let rules_file = gdir.join("rules").join("invariants.txt");
+    if !rules_file.is_file() {
+        return Err("BC-D02 missing rules/invariants.txt".to_string());
+    }
+    let content = fs::read_to_string(&rules_file).map_err(|e| e.to_string())?;
+    for line in content.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(req) = line.strip_prefix("MUST_CONTAIN:") {
+            if !worker_stdout.contains(req) {
+                return Err(format!("BC-D02 violation: output missing {req:?}"));
+            }
+        } else if let Some(forbid) = line.strip_prefix("MUST_NOT_CONTAIN:") {
+            if worker_stdout.contains(forbid) {
+                return Err(format!("BC-D02 violation: output contains forbidden {forbid:?}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Execute the full 5-step supervised boot sequence with automatic atomic rollback on failure.
+pub fn supervised_boot(cfg: &SupervisorConfig) -> Result<BootOutcome, String> {
+    let iso_profile = current_isolation_profile();
+    let gen_id = read_current(&cfg.root_dir)
+        .ok_or_else(|| "no active current generation pointer".to_string())?;
+    let prev_gen = read_previous(&cfg.root_dir);
+    let gdir = generation_dir(&cfg.root_dir, &gen_id).map_err(|e| e.to_string())?;
+    let manifest_path = gdir.join("env_manifest.yaml");
+    let fallback_env_sha = sha256_file_hex(&manifest_path)
+        .unwrap_or_else(|_| "0000000000000000000000000000000000000000000000000000000000000000".into());
+
+    // Step 1: Verify sealed generation bundle (RO + GENERATION_SHA256SUMS.txt).
+    if let Err(err) = verify_generation(&cfg.root_dir, &gen_id) {
+        return trigger_hold_and_rollback(
+            cfg,
+            &gen_id,
+            prev_gen.as_deref(),
+            &fallback_env_sha,
+            iso_profile,
+            &format!("STEP1_BUNDLE_VERIFY_FAILED: {err}"),
+        );
+    }
+
+    // Step 2: Supervisor self-probes host & writes runtime_snapshot.yaml into clean temp dir.
+    let probe_sandbox = VolatileSandbox::create(&cfg.sandbox_base_dir, &format!("probe_{gen_id}"))
+        .map_err(|e| e.to_string())?;
+    let snapshot_path = probe_sandbox.path().join("runtime_snapshot.yaml");
+    cfg.probe_config
+        .write_snapshot(&snapshot_path)
+        .map_err(|e| e.to_string())?;
+
+    // Step 3: Execute yr-env-gate (N-01) in strict boot mode (--snapshot mandatory).
+    let gate_out = Command::new(&cfg.env_gate_bin)
+        .arg("check")
+        .arg("--manifest")
+        .arg(&manifest_path)
+        .arg("--snapshot")
+        .arg(&snapshot_path)
+        .arg("--base-dir")
+        .arg(&gdir)
+        .output()
+        .map_err(|e| format!("failed to invoke yr-env-gate: {e}"))?;
+
+    let gate_stdout = String::from_utf8_lossy(&gate_out.stdout).to_string();
+    let gate_code = gate_out.status.code().unwrap_or(-1);
+    let env_sha = extract_json_str(&gate_stdout, "environment_manifest_sha256")
+        .unwrap_or_else(|| fallback_env_sha.clone());
+    let verdict = extract_json_str(&gate_stdout, "verdict").unwrap_or_else(|| "HOLD".to_string());
+    let boot_eligible = extract_json_bool(&gate_stdout, "boot_eligible").unwrap_or(false);
+
+    if gate_code != 0 || verdict != "ALLOW" || !boot_eligible {
+        return trigger_hold_and_rollback(
+            cfg,
+            &gen_id,
+            prev_gen.as_deref(),
+            &env_sha,
+            iso_profile,
+            &format!("STEP3_YR_ENV_GATE_HOLD(exit={gate_code}, verdict={verdict}, boot_eligible={boot_eligible})"),
+        );
+    }
+
+    // Step 4: BC-D01 fixed oracle regression (supervisor-only; invisible to worker).
+    if let Err(err) = run_bc_d01_oracle(&gdir) {
+        return trigger_hold_and_rollback(
+            cfg,
+            &gen_id,
+            prev_gen.as_deref(),
+            &env_sha,
+            iso_profile,
+            &format!("STEP4_ORACLE_FAILED: {err}"),
+        );
+    }
+
+    // Record GEN_BOOT_ALLOW (boot_eligible=true).
+    append_ledger(
+        &cfg.ledger_path,
+        &LedgerEventInput {
+            generation_id: &gen_id,
+            previous_generation_id: prev_gen.as_deref(),
+            environment_manifest_sha256: &env_sha,
+            boot_eligible: true,
+            isolation_profile: iso_profile,
+            event_type: EventType::GenBootAllow,
+            detail: "yr-env-gate ALLOW + BC-D01 oracle PASS",
+        },
+    )?;
+
+    // Step 5: Launch inference worker inside OS-enforced isolation + VOLATILE_RAM_SANDBOX.
+    let worker_sandbox =
+        VolatileSandbox::create(&cfg.sandbox_base_dir, &format!("worker_{gen_id}"))
+            .map_err(|e| e.to_string())?;
+    let artifacts_dir = gdir.join("artifacts");
+    let oracles_dir = gdir.join("oracles");
+    let ledger_dir = cfg
+        .ledger_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."));
+    let deny_write: [&Path; 3] = [ledger_dir, cfg.env_gate_bin.as_path(), gdir.as_path()];
+    let deny_rw: [&Path; 1] = [oracles_dir.as_path()];
+
+    let exec_spec = WorkerExecSpec {
+        program: &cfg.worker_program,
+        args: &cfg.worker_args,
+        artifacts_dir: &artifacts_dir,
+        sandbox_dir: worker_sandbox.path(),
+        deny_write_paths: &deny_write,
+        deny_read_write_paths: &deny_rw,
+        memory_limit_bytes: cfg.memory_limit_bytes,
+    };
+    let worker_out = run_isolated_worker(&exec_spec).map_err(|e| e.to_string())?;
+    drop(worker_sandbox); // Immediately wipe VOLATILE_RAM_SANDBOX.
+
+    let worker_stdout = String::from_utf8_lossy(&worker_out.stdout).to_string();
+    if !worker_out.status.success() {
+        return trigger_hold_and_rollback(
+            cfg,
+            &gen_id,
+            prev_gen.as_deref(),
+            &env_sha,
+            iso_profile,
+            &format!(
+                "STEP5_WORKER_FAILED(exit={})",
+                worker_out.status.code().unwrap_or(-1)
+            ),
+        );
+    }
+
+    // BC-D02 output invariant check.
+    if let Err(err) = check_bc_d02_invariants(&gdir, &worker_stdout) {
+        return trigger_hold_and_rollback(
+            cfg,
+            &gen_id,
+            prev_gen.as_deref(),
+            &env_sha,
+            iso_profile,
+            &format!("STEP5_BC_D02_FAILED: {err}"),
+        );
+    }
+
+    append_ledger(
+        &cfg.ledger_path,
+        &LedgerEventInput {
+            generation_id: &gen_id,
+            previous_generation_id: prev_gen.as_deref(),
+            environment_manifest_sha256: &env_sha,
+            boot_eligible: true,
+            isolation_profile: iso_profile,
+            event_type: EventType::GenExecVerdict,
+            detail: "worker completed under OS isolation and passed BC-D02 invariants",
+        },
+    )?;
+
+    Ok(BootOutcome {
+        verdict: "ALLOW".to_string(),
+        active_generation: gen_id,
+        rolled_back_to: None,
+        environment_manifest_sha256: env_sha,
+        boot_eligible: true,
+        reason: "BOOT_AND_EXEC_PASS".to_string(),
+        worker_stdout,
+    })
+}
+
+fn trigger_hold_and_rollback(
+    cfg: &SupervisorConfig,
+    failed_gen: &str,
+    prev_gen: Option<&str>,
+    failed_env_sha: &str,
+    iso_profile: &str,
+    reason: &str,
+) -> Result<BootOutcome, String> {
+    append_ledger(
+        &cfg.ledger_path,
+        &LedgerEventInput {
+            generation_id: failed_gen,
+            previous_generation_id: prev_gen,
+            environment_manifest_sha256: failed_env_sha,
+            boot_eligible: false,
+            isolation_profile: iso_profile,
+            event_type: EventType::GenBootHold,
+            detail: reason,
+        },
+    )?;
+
+    match atomic_rollback(&cfg.root_dir) {
+        Ok((from_failed, restored_prev)) => {
+            let prev_manifest = generation_dir(&cfg.root_dir, &restored_prev)
+                .ok()
+                .map(|d| d.join("env_manifest.yaml"));
+            let prev_sha = prev_manifest
+                .as_deref()
+                .and_then(|p| sha256_file_hex(p).ok())
+                .unwrap_or_else(|| failed_env_sha.to_string());
+            let rb_detail = format!("atomic rollback {from_failed} -> {restored_prev}: {reason}");
+            append_ledger(
+                &cfg.ledger_path,
+                &LedgerEventInput {
+                    generation_id: &restored_prev,
+                    previous_generation_id: Some(&from_failed),
+                    environment_manifest_sha256: &prev_sha,
+                    boot_eligible: true,
+                    isolation_profile: iso_profile,
+                    event_type: EventType::GenRollback,
+                    detail: &rb_detail,
+                },
+            )?;
+            Ok(BootOutcome {
+                verdict: "ROLLBACK".to_string(),
+                active_generation: restored_prev.clone(),
+                rolled_back_to: Some(restored_prev),
+                environment_manifest_sha256: prev_sha,
+                boot_eligible: false,
+                reason: reason.to_string(),
+                worker_stdout: String::new(),
+            })
+        }
+        Err(_) => Ok(BootOutcome {
+            verdict: "HOLD".to_string(),
+            active_generation: failed_gen.to_string(),
+            rolled_back_to: None,
+            environment_manifest_sha256: failed_env_sha.to_string(),
+            boot_eligible: false,
+            reason: reason.to_string(),
+            worker_stdout: String::new(),
+        }),
+    }
+}

@@ -1,0 +1,62 @@
+order: YR_BOARD_FLASH_ESTIMATE_20261215
+date: "2026-12-15"
+status: PROTOTYPE
+final_judgment: HUMAN_REVIEW_REQUIRED
+source: "ねいろ>>795 ツッコミ2点 (未掲載の中身 / 概算が帯域を跨いだときの格) + 緊急地震速報式"
+target: ~/workspace/prototypes/board-dag/board.py
+
+implementation:
+  unlisted_split:
+    capacity_dropped: "容量で落とした分 = high_overflow + medium/low/none集約。分類済み、次は表示順の問題"
+    not_yet_dug: "まだ掘ってない範囲 = 深刻度未分類。確認未完了、次は掘る/分類する問題"
+    not_yet_dug_breakdown:
+      undug_scope: "dug=False の未掘札"
+      awaiting_classification: "掘ったが深刻度未分類 (分類待ち)"
+    rules:
+      - "未掘札 (dug=False) に深刻度/CVSS概算/概算格は付けられない (付けたら掘ったことになる、fail-closed)"
+      - "未掘札を掘り終えて分類する遷移は change_severity(dug=True + 深刻度)"
+      - "分類済みを未掘へ戻す (dug True->False) は見てない範囲に隠す引き下げとして理由+指し先+台帳必須"
+      - "0件でも capacity_dropped / not_yet_dug 両方を常設表示 (テキスト・HTML)"
+      - "照合: 個別掲載 + capacity_dropped + not_yet_dug = 全ノード"
+  estimate_grade:
+    values: "flash (速報) / confirmed (確定)"
+    default: "概算ありで未指定なら add 時に flash へ正規化 (概算の既定は速報)"
+    flash:
+      - "緊急地震速報式: 概算のまま帯域を跨いで即時表示、確認前に動いてよい"
+      - "表示は CVSS概算(速報)=9.1 と明記し、確定判定の顔をしない"
+      - "速報帯域跨ぎ (flash_band_cross) は引き上げ即時・無条件のまま、速報で動いた理由 (acted_reason、無ければ basis_code) を跡に残す"
+      - "跡は Board.severity_records に常時、台帳ファイル設定時は JSONL にも (警報を台帳設定待ちで止めない)"
+    confirmed:
+      - "confirmed を名乗るには深刻度を問わず根拠欄 (basis_code・付与者・指し先) 必須。直接 confirmed で add する自己申告確定も拒否"
+      - "flash->confirmed は confirm_estimate: 確認した実物への新しい指し先が必須 (既存 evidence_pointer では代替不可)、二重確定は拒否"
+      - "速報が外れて数値/帯域が下がる確定は訂正 (flash_correction): 引き下げ手続き (理由コード+指し先+JSONL台帳) 必須、速報で動いた理由 (flash_acted_reason) を訂正レコードに引き継ぐ"
+      - "確定->速報へ戻す (estimate_reopened) も引き下げ手続き必須"
+      - "CVSS概算を消したら概算格も消える。概算なしに格だけ付けるのは拒否"
+
+verification:
+  tests:
+    new_file: test_board_flash_estimate.py
+    new_tests: 17
+    total: "53件全通過 (深刻度17 + 付与規律19 + 速報格17)"
+    coverage:
+      - "容量落ち/未掘の分離・内訳・照合式、0件常設"
+      - "未掘札への深刻度付与拒否、掘り終え分類遷移、未掘へ戻す隠蔽拒否"
+      - "概算既定flash、未知格・概算なし格の拒否、根拠なし直接confirmed拒否"
+      - "速報帯域跨ぎ即時表示+理由記録 (台帳ファイル未設定でも止めない)"
+      - "確定は指し先必須、二重確定拒否、確定表示切替"
+      - "速報訂正は理由/台帳なし拒否+ノード不変、訂正レコードへ速報理由引継ぎ"
+      - "確定解除は手続き必須、確定値が上振れした場合は訂正でなく確定"
+  sample:
+    nodes: "15 (未掘札 undug_scope 1件追加)"
+    severity_face: "critical=1 (9.1 速報) / high=5概要 (うち local_verify 7.8 確定) / 未掲載9 = 容量落ち8 + 未掘1"
+    high_limit_3: "未掲載11 = 容量落ち10 (high_overflow2含む、最大概算7.5明示) + 未掘1"
+    demo: "速報帯域跨ぎ 8.9->9.1 → 理由なし訂正拒否 → 理由+指し先付き訂正 8.7 確定、台帳2レコード"
+    regenerated: [board_factory.html, board_factory.json]
+
+unanswered_or_unknown:
+  - "速報の有効期限・確定までの猶予は未決。期限切れ速報の格下げは未実装 (跡を残すのみ)"
+  - "速報が外れた率の集計 (速報精度の物差し) は未決"
+  - "未掘範囲の札の粒度 (何を1件と数えるか) と掘り終わり判定基準は未決。現状は手書き札の件数のみ"
+  - "severity_records (プロセス内) の永続化は台帳ファイル設定時のみ。未設定時の速報理由はプロセス終了で消える"
+  - "初期付与で速報のまま Medium以下に沈める経路、嘘の根拠欄、mutable dataclass 直接書き換えは従来どおり防げない"
+  - "CVSS概算の算定根拠・付与基準は従来どおり未決 (サンプル値は表示試作用の概算例)"

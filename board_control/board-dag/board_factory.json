@@ -1,0 +1,431 @@
+{
+ "version": "0.5.3",
+ "nodes": [
+  {
+   "id": "factory_v053_zip",
+   "title": "Factory v0.5.3 ZIP凍結",
+   "kind": "artifact",
+   "state": "done",
+   "grade": "execution",
+   "reason_code": "",
+   "deadline": "",
+   "depth": 0,
+   "severity": "none",
+   "cvss_estimate": 0.0,
+   "summary": "",
+   "detail": "",
+   "basis_code": "",
+   "assigner": "",
+   "evidence_pointer": "",
+   "estimate_grade": "flash",
+   "dug": true
+  },
+  {
+   "id": "factory_v054_proto",
+   "title": "Factory v0.5.4 物差し版束縛試作 94テスト",
+   "kind": "artifact",
+   "state": "done",
+   "grade": "display",
+   "reason_code": "",
+   "deadline": "",
+   "depth": 0,
+   "severity": "none",
+   "cvss_estimate": 0.0,
+   "summary": "",
+   "detail": "",
+   "basis_code": "",
+   "assigner": "",
+   "evidence_pointer": "",
+   "estimate_grade": "flash",
+   "dug": true
+  },
+  {
+   "id": "local_verify",
+   "title": "ローカル実機検証 (clippy/87/hash)",
+   "kind": "work",
+   "state": "in_progress",
+   "grade": "execution",
+   "reason_code": "",
+   "deadline": "",
+   "depth": 0,
+   "severity": "high",
+   "cvss_estimate": 7.8,
+   "summary": "ローカル実機検証: clippy既知8件の裏に新規22件、網羅検査で解消確認",
+   "detail": "Highは概要のみ表示されるため、この詳細は深刻度面に出ない",
+   "basis_code": "OTHER",
+   "assigner": "sample",
+   "evidence_pointer": "sample_factory.py#local_verify",
+   "estimate_grade": "confirmed",
+   "dug": true
+  },
+  {
+   "id": "jxiv6112_freeze",
+   "title": "Jxiv 6112 freeze hash確定",
+   "kind": "work",
+   "state": "not_started",
+   "grade": "execution",
+   "reason_code": "",
+   "deadline": "",
+   "depth": 0,
+   "severity": "medium",
+   "cvss_estimate": 5.5,
+   "summary": "",
+   "detail": "",
+   "basis_code": "",
+   "assigner": "",
+   "evidence_pointer": "",
+   "estimate_grade": "flash",
+   "dug": true
+  },
+  {
+   "id": "u_cosign",
+   "title": "版変更リセットに人間共署が要るか",
+   "kind": "undecided",
+   "state": "undecided",
+   "grade": "execution",
+   "reason_code": "HOLD_CHECK_SUITE_CHANGED",
+   "deadline": "",
+   "depth": 3,
+   "severity": "high",
+   "cvss_estimate": 7.5,
+   "summary": "物差し版リセットの共署要否: 実行格が解ける範囲は盤面で判定可能",
+   "detail": "",
+   "basis_code": "EVIDENCE_FORGERY",
+   "assigner": "sample",
+   "evidence_pointer": "sample_factory.py#u_cosign",
+   "estimate_grade": "flash",
+   "dug": true
+  },
+  {
+   "id": "u_key_custody",
+   "title": "本番署名鍵の保管・定数時間",
+   "kind": "undecided",
+   "state": "undecided",
+   "grade": "execution",
+   "reason_code": "KEY_CUSTODY_UNDECIDED",
+   "deadline": "",
+   "depth": 2,
+   "severity": "critical",
+   "cvss_estimate": 9.1,
+   "summary": "本番署名鍵の保管方法と定数時間性が未決",
+   "detail": "鍵漏洩時は署名遷移全体の信頼が崩れるためCritical全数表示",
+   "basis_code": "KEY_COMPROMISE",
+   "assigner": "sample",
+   "evidence_pointer": "sample_factory.py#u_key_custody",
+   "estimate_grade": "flash",
+   "dug": true
+  },
+  {
+   "id": "u_ttl",
+   "title": "Capability TTL vs epoch同期間隔",
+   "kind": "undecided",
+   "state": "undecided",
+   "grade": "execution",
+   "reason_code": "TTL_UNDECIDED",
+   "deadline": "",
+   "depth": 2,
+   "severity": "medium",
+   "cvss_estimate": 5.3,
+   "summary": "",
+   "detail": "",
+   "basis_code": "",
+   "assigner": "",
+   "evidence_pointer": "",
+   "estimate_grade": "flash",
+   "dug": true
+  },
+  {
+   "id": "u_budget",
+   "title": "予算単位・上限",
+   "kind": "undecided",
+   "state": "undecided",
+   "grade": "execution",
+   "reason_code": "BUDGET_UNIT_UNDECIDED",
+   "deadline": "",
+   "depth": 1,
+   "severity": "high",
+   "cvss_estimate": 7.1,
+   "summary": "予算単位と上限が未決: 分割・再発行による総量破綻の入口",
+   "detail": "",
+   "basis_code": "BUDGET_BREACH",
+   "assigner": "sample",
+   "evidence_pointer": "sample_factory.py#u_budget",
+   "estimate_grade": "flash",
+   "dug": true
+  },
+  {
+   "id": "u_paraphrase",
+   "title": "言い換え再発行の閾値",
+   "kind": "undecided",
+   "state": "undecided",
+   "grade": "display",
+   "reason_code": "THRESHOLD_UNMEASURED",
+   "deadline": "",
+   "depth": 4,
+   "severity": "medium",
+   "cvss_estimate": 4.8,
+   "summary": "",
+   "detail": "",
+   "basis_code": "",
+   "assigner": "",
+   "evidence_pointer": "",
+   "estimate_grade": "flash",
+   "dug": true
+  },
+  {
+   "id": "u_hold_bulk",
+   "title": "HOLD一括承認ポリシー",
+   "kind": "undecided",
+   "state": "undecided",
+   "grade": "display",
+   "reason_code": "POLICY_UNDECIDED",
+   "deadline": "",
+   "depth": 2,
+   "severity": "low",
+   "cvss_estimate": 3.1,
+   "summary": "",
+   "detail": "",
+   "basis_code": "",
+   "assigner": "",
+   "evidence_pointer": "",
+   "estimate_grade": "flash",
+   "dug": true
+  },
+  {
+   "id": "prod_signing",
+   "title": "本番署名系の実装",
+   "kind": "work",
+   "state": "not_started",
+   "grade": "execution",
+   "reason_code": "",
+   "deadline": "",
+   "depth": 0,
+   "severity": "high",
+   "cvss_estimate": 8.2,
+   "summary": "本番署名系実装: 鍵保管(Critical)と共署要否(High)に塞がれている",
+   "detail": "",
+   "basis_code": "KEY_COMPROMISE",
+   "assigner": "sample",
+   "evidence_pointer": "sample_factory.py#prod_signing",
+   "estimate_grade": "flash",
+   "dug": true
+  },
+  {
+   "id": "capability_prod",
+   "title": "Capability本番運用",
+   "kind": "work",
+   "state": "not_started",
+   "grade": "execution",
+   "reason_code": "",
+   "deadline": "",
+   "depth": 0,
+   "severity": "medium",
+   "cvss_estimate": 6.0,
+   "summary": "",
+   "detail": "",
+   "basis_code": "",
+   "assigner": "",
+   "evidence_pointer": "",
+   "estimate_grade": "flash",
+   "dug": true
+  },
+  {
+   "id": "factory_prod",
+   "title": "Factory本番化判断",
+   "kind": "work",
+   "state": "not_started",
+   "grade": "execution",
+   "reason_code": "",
+   "deadline": "",
+   "depth": 0,
+   "severity": "high",
+   "cvss_estimate": 7.9,
+   "summary": "Factory本番化判断: 署名系・Capability・freeze hashの先",
+   "detail": "",
+   "basis_code": "OTHER",
+   "assigner": "sample",
+   "evidence_pointer": "sample_factory.py#factory_prod",
+   "estimate_grade": "flash",
+   "dug": true
+  },
+  {
+   "id": "board_display",
+   "title": "盤面表示の公開",
+   "kind": "work",
+   "state": "not_started",
+   "grade": "display",
+   "reason_code": "",
+   "deadline": "",
+   "depth": 0,
+   "severity": "low",
+   "cvss_estimate": 2.5,
+   "summary": "",
+   "detail": "",
+   "basis_code": "",
+   "assigner": "",
+   "evidence_pointer": "",
+   "estimate_grade": "flash",
+   "dug": true
+  },
+  {
+   "id": "undug_scope",
+   "title": "未掘範囲 (例: 本番運用系の網羅検査未実施)",
+   "kind": "work",
+   "state": "not_started",
+   "grade": "execution",
+   "reason_code": "",
+   "deadline": "",
+   "depth": 0,
+   "severity": "",
+   "cvss_estimate": null,
+   "summary": "",
+   "detail": "",
+   "basis_code": "",
+   "assigner": "",
+   "evidence_pointer": "",
+   "estimate_grade": "",
+   "dug": false
+  }
+ ],
+ "edges": [
+  [
+   "factory_v053_zip",
+   "local_verify",
+   "blocks"
+  ],
+  [
+   "local_verify",
+   "jxiv6112_freeze",
+   "blocks"
+  ],
+  [
+   "factory_v054_proto",
+   "u_cosign",
+   "blocks"
+  ],
+  [
+   "u_key_custody",
+   "prod_signing",
+   "blocks"
+  ],
+  [
+   "u_cosign",
+   "prod_signing",
+   "blocks"
+  ],
+  [
+   "u_ttl",
+   "capability_prod",
+   "blocks"
+  ],
+  [
+   "u_budget",
+   "capability_prod",
+   "blocks"
+  ],
+  [
+   "prod_signing",
+   "factory_prod",
+   "blocks"
+  ],
+  [
+   "capability_prod",
+   "factory_prod",
+   "blocks"
+  ],
+  [
+   "jxiv6112_freeze",
+   "factory_prod",
+   "blocks"
+  ],
+  [
+   "u_paraphrase",
+   "board_display",
+   "blocks"
+  ],
+  [
+   "u_hold_bulk",
+   "board_display",
+   "blocks"
+  ]
+ ],
+ "fences": [
+  {
+   "node_id": "u_key_custody",
+   "reason_code": "FLASH_UNCONFIRMED",
+   "issue_pointer": "sample_factory.py#u_key_custody-issue",
+   "fenced_at_version": "0.5.3",
+   "upstream": [],
+   "downstream": [
+    "prod_signing"
+   ],
+   "downstream_transitive": [
+    "factory_prod",
+    "prod_signing"
+   ],
+   "neighbor_snapshot": [
+    [
+     "prod_signing",
+     "downstream",
+     "not_started",
+     "execution",
+     "high",
+     "flash"
+    ]
+   ],
+   "derived_from": "dag"
+  }
+ ],
+ "sieve": {
+  "required": false,
+  "findings": [],
+  "pointer": "",
+  "run_version": ""
+ },
+ "publish_gate": {
+  "version": "0.5.3",
+  "verdict": "HOLD",
+  "blockers": [
+   "SIEVE_NOT_RUN_AT_CURRENT_VERSION (version='0.5.3' sieve_run_version='')",
+   "FLASH_UNFENCED ['prod_signing', 'factory_prod', 'u_cosign', 'u_budget'] (確定するかIssue行き＋囲いが必須)",
+   "NOT_YET_DUG_OR_UNCLASSIFIED ['undug_scope'] (未掘・未分類の未囲い札を残した公開は不可: ST06)"
+  ],
+  "sieve_required": false,
+  "sieve_findings": [],
+  "sieve_findings_unhandled": [],
+  "sieve_pointer": "",
+  "flash_unconfirmed": [
+   "u_key_custody",
+   "prod_signing",
+   "factory_prod",
+   "u_cosign",
+   "u_budget"
+  ],
+  "flash_fenced": [
+   "u_key_custody"
+  ],
+  "flash_unfenced": [
+   "prod_signing",
+   "factory_prod",
+   "u_cosign",
+   "u_budget"
+  ],
+  "flash_below_gate_scope": [
+   "board_display",
+   "capability_prod",
+   "factory_v053_zip",
+   "factory_v054_proto",
+   "jxiv6112_freeze",
+   "u_hold_bulk",
+   "u_paraphrase",
+   "u_ttl"
+  ],
+  "critical_unhandled": [],
+  "undug_or_unclassified_unfenced": [
+   "undug_scope"
+  ],
+  "fenced": [
+   "u_key_custody"
+  ]
+ }
+}

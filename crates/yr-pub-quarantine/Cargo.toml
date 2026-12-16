@@ -1,0 +1,8 @@
+[package]
+name = "yr-pub-quarantine"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Zero-dependency deterministic public-release quarantine gate for Ingridge Generation OS (secrets, local paths, CRLF, JSON/JSONL syntax, Apache-2.0 license policy)."
+
+[dependencies]

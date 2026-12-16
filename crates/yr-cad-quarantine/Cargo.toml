@@ -1,0 +1,8 @@
+[package]
+name = "yr-cad-quarantine"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Zero-dependency fail-closed CAD drawing pre-ingress quarantine (DXF, STEP P21, SXF SFC, JWW) with prompt-injection and coordinate/encoding guards."
+
+[dependencies]

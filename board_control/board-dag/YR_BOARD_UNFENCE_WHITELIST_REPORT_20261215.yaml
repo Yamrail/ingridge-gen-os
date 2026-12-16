@@ -1,0 +1,89 @@
+order: YR_BOARD_UNFENCE_WHITELIST_20261215
+date: "2026-12-15"
+status: PROTOTYPE
+final_judgment: HUMAN_REVIEW_REQUIRED
+source: "ユーザー 2026-12-15: 版上げの際の札外し判定。ホワイトリストの集合として見るべきか、機械的レッドチーム検査"
+target: ~/workspace/prototypes/board-dag/board.py
+
+implementation:
+  whitelist:
+    principle: >
+      ブラックリスト (禁止条件の列挙) ではなくホワイトリスト
+      (通っていい状態遷移の集合)。許可表に無い組合せ・未知の値は
+      全て HOLD。新しい状態は許可表に明示で足すまで外せない。
+    state_space:
+      dimensions:
+        - fence_reason
+        - estimate_grade
+        - dug
+        - severity_classified
+        - node_valid
+        - upstream_status
+        - sieve_status
+        - node_state
+        - checked_status
+        - reason_status
+        - pointer_status
+        - ledger_status
+      total_combinations: 622080
+      admitted_combinations: 64
+      admitted_breakdown: "FLASH_UNCONFIRMED 40 (状態5×概算格2×依存2×finding2) + SIEVE_FINDING/KNOWN_HOLE/OTHER 各8 (done必須)"
+      enumeration: "unfence_whitelist_state_space() が全組合せを網羅列挙し許可数を数える (初回のみ、以後キャッシュ)。許可が意図せず増えたら数が変わって見える"
+    substantive_checks: "対処できてるかの実物照合"
+    substantive_rules:
+      - "flash囲いは確定済み (confirmed/概算なし) であること。ノード状態は問わない (未決のまま確定して外すのが正規遷移)"
+      - "Sieve finding / 既知の穴 / その他の囲いはノード done (塞いだ) が必須。指し先を書くだけでは外せない"
+      - "依存先は直接+推移とも全て done かつ囲われていないこと (直接doneでも推移先未解決なら状態の食い違いとしてHOLD)"
+      - "未掘 (dug=False)・深刻度未分類は対処済みと言えない"
+      - "Sieve finding が未処理 (doneでない) のまま残っていたら外せない (外すと未処理に戻る)"
+      - "盤面不変条件の破れ (mutable書き換えで帯域不一致等) は INVALID_NODE_STATE でHOLD"
+    procedural_checks:
+      - "checked_dependencies が現在の周囲依存と完全一致 (見落とし・余分・重複・文字列渡しは不可)"
+      - "理由コードは固定語彙 UNFENCE_REASONS (RESOLVED/CONFIRMED/PLUGGED/SUPERSEDED)。自由文字列は不可"
+      - "解決の指し先は Issue自体でも旧根拠 (evidence_pointer) の使い回しでもない新しい指し先"
+      - "JSONL台帳 (fence_ledger_path) 必須"
+  judge_unfence:
+    signature: "Board.judge_unfence(node_id, checked_dependencies=None, reason_code='', resolution_pointer='')"
+    behavior: "状態を変えず全12条件を列挙検証。実質条件と手続き条件を分け、blockers を全列挙。downstream未解決と drift は信号"
+  unfence_refactor: >
+    Board.unfence は judge_unfence 一箇所を通る (判定の二重管理なし)。
+    台帳レコードに whitelist_judge (抽象状態+全条件判定) を含める。
+    fence_view の can_unfence / unfence_blockers も同じ判定の実質側を引く。
+  version_bump_report:
+    signature: "Board.version_bump_unfence_report(new_version, proposals=None)"
+    behavior: >
+      版上げゲート信号 + 公開ゲート + 全札一括判定 + 状態空間要約。
+      外せる札 / 実質済み手続き欠け / 対処未了を分け、
+      外せる+外せない=全札で照合 (reconciled)。
+      提案の無い札は手続き欠けとして判定され外せる札に数えない。
+      盤面に無い札への提案は unknown_proposals として明示。
+
+verification:
+  tests:
+    new_file: test_board_unfence_whitelist.py
+    new_tests: 15
+    total: "96件全通過 (既存81 + 新規15)"
+    coverage:
+      - "状態空間622,080組合せ網羅列挙、許可64組合せ、未知値はどの次元でも不許可"
+      - "flash囲いは確定前HOLD/確定後PASS、判定が状態を変えない"
+      - "既知の穴は指し先だけでは外せず done 必須"
+      - "Sieve finding 未処理は確定済みでもHOLD、doneでPASS"
+      - "推移依存先未解決・囲われた依存先・未掘・未分類・改竄状態はHOLD"
+      - "実質/手続きの分離、照合リスト重複・不一致、理由語彙、指し先鮮度 (Issue/旧根拠使い回し拒否)"
+      - "unfence が同じ判定を通り台帳に判定の跡を残す"
+      - "版上げ一括レポートの照合・三分類・未知提案明示・0件"
+  sample: "sample_factory.py にデモ追加: 外せる1/実質済み手続き欠け1/対処未了1、状態空間 622080→64、HTML/JSON再生成"
+  yr_screen: "全ファイル ACCEPT (exit 0)"
+
+design_judgments_for_human:
+  - "Sieve finding / 既知の穴 / その他の囲いに done を必須化した線引き (flash囲いだけ状態不問)"
+  - "UNFENCE_REASONS 固定語彙の中身 (試作候補)"
+  - "解決指し先に旧根拠指し先の使い回しを禁じた点"
+  - "推移依存先・囲われた依存先まで解除を塞いだ点"
+  - "downstream未解決が解除を塞がない従来解釈は維持"
+
+unanswered_or_unknown:
+  - "指し先の実在・内容の照合は未検証。機械判定は指し先文字列の新規性までで、指し先の先が本当に対処の証拠かは人間/別検査器の領分"
+  - "done 化の遷移経路 (誰がどう done にするか、F3接続) は盤面試作の範囲外。mutable直接書き換えで done にする経路は防げない"
+  - "状態空間の次元追加時 (新しい格・状態) の許可表更新手続きは未決。現状は未知値として全てHOLDに倒れる"
+  - "版上げ一括判定を bump_version 自体に組み込むか (レポート提示で止めるか、自動で外せる札を外すか) は未決。現状は判定のみで自動解除しない"

@@ -1,0 +1,35 @@
+# Sample environment manifest (dummy artifacts in ./sample).
+# Replace paths/hashes with the real deployment artifacts.
+manifest_version: "1.0.0"
+manifest_id: sample-env-001
+artifacts:
+  weights:
+    path: weights.gguf
+    sha256: a7405aa685d74c84a8ab266d2a5dcded87051e41ef2cdcfcc90d29ccb569e697
+    size_bytes: 14
+  tokenizer:
+    path: tokenizer.json
+    sha256: 44ebbba221551dd36e08e26898e864f6c62ed6a451880ebe88942bb7b9a5fd45
+  inference_binary:
+    name: llama-server
+    version: "b4000"
+    path: llama-server
+    sha256: 3e8110dd3b19fc11a9639022f002ef26aba44365c3753e8eeb7f8a4949d9b256
+  prompt_template:
+    path: template.txt
+    sha256: effa18501e44aafd9bc42a2f64ffc9b6350f94025520ca2ed382f9bdc4b6e982
+  quantization_config:
+    method: Q4_K_M
+    config_sha256: 451ef092d9919b9b3545f848cfae54196c0a35d510bd9f966661bb19525950fa
+decode_profile:
+  temperature: 0.0
+  top_p: 1.0
+  top_k: 1
+  seed: 42
+  batch_size: 1
+  prefix_cache: false
+  deterministic_kernel: true
+execution_device:
+  mode: CPU_ONLY
+  device_name: sample-cpu
+  driver_or_runtime_version: "1.0"

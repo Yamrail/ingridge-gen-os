@@ -1,0 +1,17 @@
+package: YAMRAIL_FACTORY_GATE_V0_5_3_Q015_20261214
+version: 0.5.3-draft
+order: YAMRAIL-FACTORY-V053-ORCHESTRATOR-CONTAINMENT-Q015
+date_jst: "2026-12-14"
+final_judgment: HUMAN_REVIEW_REQUIRED
+source_tree: prototypes/factory-gate (frozen as-is, no code changes in packaging)
+dependencies: std-only, [dependencies] empty
+verify:
+  - "cargo test --offline --all-targets   # 87 tests"
+  - "RUSTFLAGS='-D warnings' cargo test --offline --all-targets"
+  - "RUSTFLAGS='-D warnings' cargo test --offline --all-targets --features ablation"
+  - "cargo clippy --all-targets -- -D warnings   # on local PC; clippy component unavailable on packaging VM"
+  - "sha256sum -c SHA256SUMS.txt"
+prior_archives:
+  v0_4_1_handoff_zip_sha256: 40776169d0d89d5382166159feeecc4bb6d27e5aaab18d497689e42af58b383f
+  v0_5_1_q013_archive: NOT_PACKAGED_AS_ARCHIVE (docs/tests only, in this tree)
+  v0_5_2_q014_archive: NOT_PACKAGED_AS_ARCHIVE (docs/tests only, in this tree)

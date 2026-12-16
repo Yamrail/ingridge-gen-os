@@ -1,0 +1,8 @@
+[package]
+name = "yr-utf8-geom"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Zero-dependency strict UTF-8 & geometry ingress validator with x86_64 AVX2 fast path and scalar reference fallback."
+
+[dependencies]

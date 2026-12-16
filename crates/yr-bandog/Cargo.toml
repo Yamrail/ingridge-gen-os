@@ -1,0 +1,8 @@
+[package]
+name = "yr-bandog"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Zero-dependency 3-stage deterministic file ingress quarantine (UTF-8, strict JSON/Bidi, ZIP bomb/traversal/symlink/macro, XML XXE/active elements)."
+
+[dependencies]

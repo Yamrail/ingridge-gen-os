@@ -1,0 +1,13 @@
+[package]
+name = "mcaf-router"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "YamRail Fleet (MCAF) deterministic control plane: router, GENKA, sign-off verifier, ACCOMPANY/REFUSE mode machine, A2 validator. std only."
+publish = false
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+warnings = "deny"

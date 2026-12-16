@@ -1,0 +1,95 @@
+# DEL-01: environment manifest schema
+# spec: YAMRAIL-MCAF-ENV-MANIFEST-GATE-N01-R001 v0.1.0 (2026-12-16)
+# parent: YAMRAIL-MCAF-BOUNDARY-STATIC-INVARIANCE-R001 (BC-P01 / BC-P03)
+#
+# A manifest pins the real artifacts, inference binary, decode conditions
+# and execution device of a closed-network open-weight deployment.
+# environment_manifest_sha256 = SHA-256 of the canonical JSON form:
+# object keys sorted by byte order, no whitespace, integral floats as
+# integers (0 == 0.0), -0.0 normalized to 0, minimal string escaping.
+# Key order, YAML-vs-JSON spelling, and CRLF-vs-LF therefore do not
+# change the digest. Artifact files are hashed as binary, as-is.
+
+schema:
+  format: "YAML subset (block mappings + scalars) or JSON; same canonical form"
+  strict_parsing:
+    - "unknown fields rejected at every level (deny_unknown_fields semantics)"
+    - "missing fields, null, and empty strings rejected"
+    - "sha256 fields: exactly 64 lowercase hex characters"
+    - "duplicate keys, anchors, tags, flow collections, sequences, tabs rejected"
+  required_fields:
+    manifest_version: "string, non-empty (example '1.0.0')"
+    manifest_id: "string, non-empty, unique identifier"
+    artifacts:
+      weights:
+        path: "string (relative to manifest dir, or absolute)"
+        sha256: "64 lowercase hex"
+        size_bytes: "u64"
+      tokenizer:
+        path: "string"
+        sha256: "64 lowercase hex"
+      inference_binary:
+        name: "string (example 'llama-server', 'vllm', 'ollama')"
+        version: "string"
+        path: "string"
+        sha256: "64 lowercase hex"
+      prompt_template:
+        path: "string"
+        sha256: "64 lowercase hex"
+      quantization_config:
+        method: "string (example 'Q4_K_M', 'FP16', 'BF16')"
+        config_sha256: "64 lowercase hex (config file or canonical JSON of the config)"
+    decode_profile:
+      temperature: "number, must be 0.0"
+      top_p: "number, must be 1.0"
+      top_k: "u32, must be 1 or 0 (0 = disabled; engine convention is the manifest author's to state)"
+      seed: "u64, fixed value required"
+      batch_size: "u32, must be 1"
+      prefix_cache: "bool, must be false (BC-P02)"
+      deterministic_kernel: "bool, must be true"
+    execution_device:
+      mode: "enum [CPU_ONLY, DISCRETE_GPU, IGPU]"
+      device_name: "string, real device identifier"
+      driver_or_runtime_version: "string"
+
+runtime_snapshot:
+  description: >
+    The settings actually in effect, supplied at check time. Same strict
+    parsing. Compared against the manifest under CHK-03 (decode) and
+    CHK-04 (device); absolute deterministic-profile rules also apply.
+  required_fields:
+    decode_profile: "same shape as manifest decode_profile"
+    execution_device: "same shape as manifest execution_device"
+
+gate:
+  checks_order:
+    - {id: CHK-01, name: schema_and_canonical_digest,
+       rule: "strict parse, schema validation, canonical digest; optional expected-digest pin"}
+    - {id: CHK-02, name: artifact_file_digest_verification,
+       rule: "streaming SHA-256 of weights/tokenizer/inference_binary/prompt_template + weights size"}
+    - {id: CHK-03, name: decode_profile_enforcement,
+       rule: "manifest and snapshot profiles: temperature==0.0, top_p==1.0, top_k in {0,1}, batch_size==1, prefix_cache==false, deterministic_kernel==true; snapshot seed/top_k/etc. equal manifest"}
+    - {id: CHK-04, name: device_binding_check,
+       rule: "snapshot device mode/name/driver exactly equal manifest"}
+  exit_codes:
+    0: "ALLOW (all checks pass; environment_manifest_sha256 issued)"
+    10: "HOLD_SCHEMA_OR_PARSE_ERROR"
+    11: "HOLD_ARTIFACT_DIGEST_MISMATCH (including artifact file not found)"
+    12: "HOLD_DECODE_PROFILE_VIOLATION"
+    13: "HOLD_DEVICE_OR_ENV_MISMATCH"
+    14: "HOLD_INTERNAL_OR_IO_ERROR (never falls back to ALLOW)"
+  verdict_exit_code: "first failing check in CHK-01..CHK-04 order; all runnable checks still run and are listed"
+  output_json_fields:
+    - "verdict: ALLOW | HOLD"
+    - "exit_code: u8"
+    - "environment_manifest_sha256: string | null (null when schema/parse fails)"
+    - "failed_checks: [{check_id, reason_code, detail}]"
+    - "checked_at_utc: ISO-8601 UTC"
+    - "ledger_ready_digest_record: {manifest_id, environment_manifest_sha256, verdict} (N-02 ledger integration is the next stage)"
+
+claim_boundary:
+  allowed: "static identity (artifact identity and function identity) verified before startup; fail-closed stop on mismatch"
+  prohibited:
+    - "non-degradation proof (the word alone is banned)"
+    - "output identity guaranteed in advance (requires T02 measurement)"
+    - "semantic quality or unknown-distribution fitness"

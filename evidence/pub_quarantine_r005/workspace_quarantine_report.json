@@ -1,0 +1,11 @@
+{
+  "tool": "yr-pub-quarantine",
+  "authority_effect": "NONE",
+  "verdict": "PASS",
+  "exit_code": 0,
+  "rule_count": 12,
+  "files_scanned": 192,
+  "allowlisted_count": 40,
+  "violations_count": 0,
+  "violations": []
+}

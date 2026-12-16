@@ -1,0 +1,7 @@
+case01_url	https://datasets-server.huggingface.co/filter?dataset=nebius%2FSWE-agent-trajectories&config=default&split=train&where=%22exit_status%22%3D%27exit_context%27&offset=0&length=100
+case01_response_sha256	ba6fcd1c5a27060354f4ab1221e51f8baeba131277d44b34e82c3a9340a85186
+case01_response_bytes	11062212
+case01_num_rows_total	3568
+case01_sample_rule	first100_stride4_n=25
+case02_trial_summary_96.jsonl_sha256	9882f254ddf7867c5e63f61e1271743d013d30628f472b11ab01a4b39a2085a9
+case02_fleet_replay_scenarios.jsonl_sha256	a45b7e05ca5b76d294b78ffde0b13daadadf00a243d26cb0bfe8e101b548eaef

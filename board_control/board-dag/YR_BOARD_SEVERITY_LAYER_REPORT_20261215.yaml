@@ -1,0 +1,78 @@
+order: YR_BOARD_SEVERITY_LAYER_20261215
+date: "2026-12-15"
+status: PROTOTYPE_DONE
+final_judgment: HUMAN_REVIEW_REQUIRED
+authority_effect: NONE
+spec_source:
+  user: "Criticalは全数表示、Highは概要。medium以下は件数表記。CVSSも概算として書かなきゃいけない。コレはHigh以上です (2026-12-15)"
+  board_extension: "ねいろ>>787 未掲載の置き場所 (載せきれない分は未掲載件数として盤面に置く)"
+  why_cvss_magnitude_rationale:
+    source: "ユーザー 2026-12-15 19:19-19:30 JST、3106 >>793 として投稿済み"
+    rationale: >
+      日本人ならCVSSをマグニチュードで説明すると一撃で分かる。9は東日本大震災級、
+      8くらいから巨大地震のカテゴリ。エンジニア以外の人でも分かりやすい表記に
+      する為にこの値を採用する。決定論ツールが機械的に表示すれば、8とか出てきたら
+      否が応でも対応しなきゃならん、となる。その時は確認する前に直ちに対応
+      (津波てんでんこ)。要は「ここミスると大地震級ですよー」という警告盤面で、
+      ほっとくと大変。脅威度判定は従来コーディングエージェントに付いていなかった。
+
+implementation:
+  files:
+    - ~/workspace/prototypes/board-dag/board.py
+    - ~/workspace/prototypes/board-dag/sample_factory.py
+    - ~/workspace/prototypes/board-dag/test_board_severity.py
+    - ~/workspace/prototypes/board-dag/board_factory.html
+    - ~/workspace/prototypes/board-dag/board_factory.json
+    - ~/workspace/prototypes/board-dag/README.md
+  node_fields_added: [severity, cvss_estimate, summary, detail]
+  severity_values: [critical, high, medium, low, none, "'' = 未分類"]
+  display_rules:
+    critical: "全数表示。high_summary_limit でも切り捨てない。詳細まで出す。CVSS概算降順"
+    high: "概要表示。id/概要/CVSS概算のみ、detail は深刻度面・HTML面に出さない。上限超過分は未掲載へ"
+    medium_and_below: "件数表記のみ。個別件名は深刻度面・HTML面 (未決棚/frontier含む) に出さない"
+    unlisted_box: >
+      未掲載 = Medium以下集約 + High overflow + 深刻度未分類。
+      内訳付きで盤面に常設表示し、0件でも置く。
+      overflowしたHighの最大CVSS概算も明示する (隠さない)。
+    text_dump_face: "render_text の全ノード一覧は全量ダンプ面として深刻度面と分離 (明記済み)"
+  validation_fail_closed:
+    - "High以上 (critical/high) は cvss_estimate 必須、無ければ Board.add が ValueError"
+    - "High は summary 必須 (概要表示の穴を塞ぐ)"
+    - "cvss_estimate は 0.0-10.0、かつ深刻度帯域内必須 (critical 9.0-10.0 / high 7.0-8.9 / medium 4.0-6.9 / low 0.1-3.9 / none 0.0)"
+    - "未知の severity、未分類への cvss_estimate 付与は拒否"
+    - "Medium以下の cvss_estimate は任意 (付ける場合は帯域検査あり)"
+
+verification:
+  tests:
+    command: "python3 -m unittest test_board_severity"
+    result: "17 tests OK"
+    coverage:
+      - "Critical全数・容量0でも切り捨てなし"
+      - "High概要のみ・detail非表示 (view/text/html)"
+      - "High overflow -> 未掲載 + 最大CVSS概算明示、CVSS降順で残す"
+      - "Medium以下件数のみ・件名非表示 (深刻度面/HTML未決棚/frontier)"
+      - "未掲載合計 = 全ノード - 個別掲載数 (16件サンプルで照合)"
+      - "未掲載0件でも置き場所表示 (text/html)"
+      - "CVSS必須/帯域不一致/範囲外/未知severity/未分類付与の拒否"
+  sample_factory:
+    command: "python3 sample_factory.py (exit 0)"
+    counts: {critical: 1, high: 5, medium: 4, low: 2, none: 2, unclassified: 0, total_nodes: 14}
+    critical_full: ["u_key_custody CVSS概算9.1"]
+    high_summary: 5
+    medium_and_below_counts: {medium: 4, low: 2, none: 2}
+    unlisted: {total: 8, high_overflow: 0}
+    unlisted_with_high_limit_3: {total: 10, high_overflow: 2, high_overflow_max_cvss_estimate: 7.5}
+    html: "Critical全数1件 / High概要5件 / medium=4 / 未掲載8件 / Medium以下未決3件 を確認。Medium未決件名 (u_ttl) はHTMLに不在"
+  yr_screen: "board.py / sample_factory.py / test_board_severity.py / board_factory.html / board_factory.json 全て ACCEPT (exit 0)"
+
+design_decisions_prototype_judgment:
+  - "Medium以下集約を未掲載件数に含めた (個別掲載されていない分の置き場所、という読み)。分離表示が要るかは人間判断"
+  - "深刻度未分類は個別表示せず未掲載に数える (HTML未決棚/frontierでは未分類のみ個別行で fail-visible)"
+  - "CVSS概算の帯域一致を強制した。概算が帯域境界を跨ぐ運用が要るなら緩和判断が要る"
+
+unanswered_or_unknown:
+  - "CVSS概算の算定根拠: ベクタ、付与者、概算の許容誤差、再評価契機は未決。サンプル値は表示試作用の概算例であり実測評価ではない"
+  - "High概要の上限件数 (容量) の既定値は未決。現状 None=無制限、超過時の未掲載遷移のみ実装・検証済み"
+  - "深刻度の付与基準 (何をCritical/Highとするか、格=表示/実行との関係) は未決"
+  - "Medium以下を未掲載に含める定義でよいか、別枠にするかは人間判断"
+  - "伝票から盤面を導出する更新経路は未実装 (既存UNKNOWN継続)"

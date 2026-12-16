@@ -1,0 +1,4 @@
+# file	line	rule_id	file_sha256	reason
+crates/mcaf-router/src/hitl.rs	9	PQ05_SECRET_LITERAL	5b9eef0afa80429f994709465f700c46d1fe2853c27b90c18c568233155ffb1e	DEC-PUB-02: test-only constant (zero production src/ references verified)
+crates/mcaf-router/tests/golden/fingerprint.jsonl	0	PQ06_WIN_LOCAL_PATH	76d77db8969ec076c532699114f383e20af2bcc72a103657311b20dfac7e972e	DEC-PUB-02: synthetic golden test vectors
+crates/mcaf-router/tests/golden/fingerprint.jsonl	0	PQ07_UNIX_LOCAL_PATH	76d77db8969ec076c532699114f383e20af2bcc72a103657311b20dfac7e972e	DEC-PUB-02: synthetic golden test vectors

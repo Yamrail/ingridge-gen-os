@@ -1,0 +1,69 @@
+spec_id: YAMRAIL-INGRIDGE-GEN-OS-INTEGRATION-R001
+version: "0.1.0"
+date: "2026-12-16"
+final_judgment: "HUMAN_REVIEW_REQUIRED"
+authority_effect: "BRANCH_AND_TAG_PUSH_ONLY_NO_MAIN_MERGE"
+
+environment:
+  os: "Windows 11 Pro (build 26300)"
+  rustc: "rustc 1.100.1 (20ddd0171 2026-11-25)"
+  cargo: "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+  clippy: "clippy 0.1.100 (20ddd01716 2026-11-25)"
+  runtime_dependencies: 0  # Cargo.toml [dependencies] completely empty
+
+phase_results:
+  P1_N02_ledger_integration:
+    crate: "factory-gate"
+    added_files:
+      - "src/generation.rs"
+      - "tests/n02_generation_ledger.rs"
+    modified_files:
+      - "src/lib.rs"
+      - "src/persist.rs"
+    cargo_test_all_targets: "90 passed, 0 failed (87 baseline + 3 N-02)"
+    cargo_test_ablation: "91 passed, 0 failed (88 baseline + 3 N-02)"
+    verdict: "PASS"
+
+  P2_OS_Core_yr_gen_supervisor:
+    crate: "prototypes/yr-gen-supervisor"
+    runtime_dependencies: 0
+    cargo_clippy_d_warnings: "exit 0, 0 warnings across all targets"
+    mutation_check:
+      control: "PASS (exit 0)"
+      M-01_ro_check_bypass: "KILLED (exit 101)"
+      M-02_env_gate_bypass: "KILLED (exit 101)"
+      M-03_oracle_bypass: "KILLED (exit 101)"
+      M-04_bc_d02_forbid_bypass: "KILLED (exit 101)"
+      M-05_ledger_tamper_bypass: "KILLED (exit 101)"
+    verdict: "PASS"
+
+  P3_H_OS_ISOLATION:
+    windows_acl_job:
+      mechanisms:
+        - "Win32 Job Object (CreateJobObjectW + JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE + JOB_OBJECT_LIMIT_PROCESS_MEMORY)"
+        - "Win32 kernel share-mode lock (CreateFileW dwShareMode=0 on oracles/, FILE_SHARE_READ on durable_ledger/ & gate binary)"
+        - "NTFS ACL DENY guard (icacls *S-1-1-0 /T)"
+        - "Per-run disposable VOLATILE_RAM_SANDBOX wiped unconditionally on Drop"
+      destructive_test: "p3_windows_os_isolation_destructive_proof -> PASS"
+      proven_denials:
+        - "hostile worker write to durable_ledger/generation_ledger.jsonl -> OS_DENIED"
+        - "hostile worker read of oracles/oracle_cases.tsv -> OS_DENIED"
+        - "hostile worker overwrite of yr-env-gate.exe -> OS_DENIED"
+        - "legal write to VOLATILE_RAM_SANDBOX -> ALLOWED_OK, then physically wiped on exit"
+    linux_ns:
+      implementation: "unshare --user --map-root-user --net behind #[cfg(target_os = \"linux\")]"
+      real_execution_status: "UNKNOWN (NOT_EXECUTED_ON_WINDOWS_HOST; requires Linux VM verification)"
+    verdict: "PASS_WINDOWS_PROVEN / LINUX_UNKNOWN"
+
+  P4_E2E_Freeze:
+    tests:
+      - "p2_immutable_bundle_seal_verify_and_tamper_detection -> PASS"
+      - "p3_windows_os_isolation_destructive_proof -> PASS"
+      - "p4_full_e2e_gen1_pass_gen2_fault_auto_rollback_and_ledger_chain -> PASS (Gen1 ALLOW -> Gen2 yr-env-gate exit 11 HOLD -> atomic rollback to Gen1 -> Gen1 re-boot ALLOW -> 8-entry N-02 ledger chain VALID -> 1-byte tamper rejected)"
+      - "p4_e2e_oracle_and_bc_d02_failures_trigger_atomic_rollback -> PASS (BC-D01 oracle failure & BC-D02 forbidden output both trigger atomic rollback to Gen1)"
+    verdict: "PASS"
+
+unanswered_or_unknown:
+  - "Linux unshare/mount-namespace/net-namespace (linux_ns) real execution has not been tested on this Windows host (UNKNOWN until verified on Linux VM)."
+  - "Windows network-egress blocking via Windows Filtering Platform (WFP) / dedicated low-privilege Windows user account for production deployment remains a human infrastructure decision."
+  - "Merging feat/ingridge-gen-os-r001 into main requires explicit Human Gate approval."

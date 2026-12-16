@@ -1,0 +1,12 @@
+decode_profile:
+  temperature: 0.0
+  top_p: 1.0
+  top_k: 1
+  seed: 42
+  batch_size: 1
+  prefix_cache: false
+  deterministic_kernel: true
+execution_device:
+  mode: CPU_ONLY
+  device_name: sample-cpu
+  driver_or_runtime_version: "1.0"

@@ -1,0 +1,72 @@
+# 盤面 CVSS付与規律 A + 引き下げ手続き 試作報告
+order: YR_BOARD_CVSS_ASSIGNMENT_DISCIPLINE_20261215
+date: "2026-12-15"
+status: PROTOTYPE_DONE
+final_judgment: HUMAN_REVIEW_REQUIRED
+authority_effect: NONE
+decision: "A＋引き下げ手続きで試作 (ユーザー選択 2026-12-15 19:46 JST)"
+
+implemented:
+  A_basis_fields_fail_closed:
+    node_fields: [basis_code, assigner, evidence_pointer]
+    basis_code_vocabulary: [KEY_COMPROMISE, BUDGET_BREACH, EVIDENCE_FORGERY, EGRESS, AVAILABILITY, OTHER]
+    rule: >
+      High以上は basis_code・assigner・evidence_pointer の3欄必須。
+      欠けたら (空白のみ含む) Board.add が fail-closed 拒否。
+      未知の basis_code は深刻度を問わず拒否 (語彙ドリフト防止)。
+      Medium以下は根拠欄任意。
+    display: "根拠欄は severity_view / テキスト深刻度面 / HTML面 (Critical・High表) に表示"
+  asymmetry_raise_free_lower_procedure:
+    api: "Board.change_severity(node_id, new_severity, cvss_estimate=..., summary=..., basis_code=..., assigner=..., evidence_pointer=..., reason_code=..., downgrade_pointer=..., actor=...)"
+    raise: >
+      ランク上昇 / cvss_estimate上昇は即時・無条件 (理由・台帳手続き不要、
+      台帳未設定でも通る)。ただしHigh以上へ上げる場合は根拠欄必須 (A)。
+    downgrade: >
+      ランク低下 / cvss_estimate低下 (帯域内含む) / cvss削除 / 未分類化は
+      reason_code + 新しい指し先 + JSONL台帳 (severity_ledger_path) 記録が必須。
+      どれか欠けたら拒否しノード不変。既存 evidence_pointer は旧評価の
+      指し先なので引き下げの指し先として数えない。
+      台帳へ書けなければノードは変更しない (先に台帳、後に適用)。
+    ledger_record: "{ts, node, direction(raise|downgrade|same), from{severity,cvss_estimate}, to{...}, reason_code, pointer, actor, basis_code, assigner, evidence_pointer}"
+    ledger_note: "台帳設定時は引き上げ・据え置きも記録 (摩擦なし、跡は残す)"
+  bypass_closed_found_by_attacking_own_prototype:
+    - "同じidの再addによる上書き = 引き下げ手続きの迂回。重複idをBoard.addで拒否し、深刻度変更はchange_severity経由のみにした"
+
+verification:
+  tests:
+    command: "python3 -m unittest test_board_severity test_board_cvss_discipline"
+    result: "36件全通過 (既存17 + 新規19)"
+    new_test_file: test_board_cvss_discipline.py
+    coverage:
+      - "High/Criticalの根拠欄各欠落・空白付与者の拒否"
+      - "未知basis_code拒否 (High/Medium)"
+      - "根拠欄がview/テキスト/HTMLに出る"
+      - "引き上げ無条件 (台帳なし) / Highへの引き上げは根拠必須で欠けたら不変"
+      - "引き下げ: 理由なし・新しい指し先なし・台帳なしの各拒否とノード不変"
+      - "引き下げ成立時のJSONL台帳記録 (from/to/reason/pointer/actor)"
+      - "帯域内cvss低下・cvss削除・未分類化も引き下げとして手続き必須"
+      - "同じid再addの迂回拒否"
+  sample:
+    command: "python3 sample_factory.py (exit 0)"
+    board_unchanged: "critical=1 (u_key_custody 9.1 KEY_COMPROMISE) / high=5概要 / medium以下件数 / 未掲載8件。High以上6件全てに根拠欄付与"
+    demo: "別盤面で 根拠なし引き上げ拒否 -> 根拠付き引き上げ -> 理由なし引き下げ拒否 -> 理由+指し先付き引き下げ+台帳2行 を実演"
+    html: "board_factory.html 再生成 (根拠/付与者/指し先列付き)、board_factory.json 再生成"
+
+files_changed:
+  - board.py
+  - sample_factory.py
+  - test_board_severity.py
+  - test_board_cvss_discipline.py
+  - board_factory.html
+  - board_factory.json
+  - README.md
+  - YR_BOARD_CVSS_DISCIPLINE_REPORT_20261215.yaml
+
+unanswered_or_unknown:
+  - "basis_code固定語彙の中身は試作候補で確定語彙ではない (人間判断)"
+  - "引き下げreason_codeの語彙は未決。現状は自由文字列で、必須なのは存在のみ"
+  - "CVSS概算の数値妥当性 (ベクタ・許容誤差・再評価契機) は未検査のまま。嘘の根拠欄は防げない"
+  - "初期付与でMedium以下に沈める経路はAの対象外 (High以上のみ根拠必須)"
+  - "Nodeはmutable dataclassのため、オブジェクト直接書き換えによる迂回は試作では防げない"
+  - "B (reason/basisから帯域への決定論対応表) と C (異種第二付与者) は棚のまま"
+  - "引き下げ台帳を止め際台帳に相乗りさせるか別台帳かは未決 (現状は別JSONL: severity_ledger_path)"

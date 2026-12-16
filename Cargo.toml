@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = [
+    ".",
+    "prototypes/yr-env-gate",
+    "prototypes/yr-gen-supervisor",
+    "crates/yr-cvss4",
+    "crates/yr-gates",
+    "crates/mcaf-router",
+    "crates/yr-pub-quarantine",
+    "crates/yr-utf8-geom",
+    "crates/yr-bandog",
+    "crates/yr-cad-quarantine",
+    "crates/yr-calc-gate",
+]
+
+[workspace.package]
+license = "Apache-2.0"
+
+[package]
+name = "factory-gate"
+version = "0.5.3"
+edition = "2021"
+description = "YamRail Factory layer (Campaign Gate) rapid prototype: parent budget ledger, spec dedup, HOLD aggregation, cost-unit guard, progress-gated escalation. std-only, zero external crates."
+license.workspace = true
+
+[features]
+# Q015 S4: persist fault injection for IO-failure sieve tests only.
+fault-injection = []
+# Q004 ablation only: exposes ablation_clear_freeze (A6 soft-F1).
+# Default build is production fail-closed, unchanged.
+ablation = []
+
+[dependencies]
+# Intentionally empty. 経理・総務部門は外部依存を持たない。

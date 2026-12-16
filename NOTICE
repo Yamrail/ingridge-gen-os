@@ -1,0 +1,11 @@
+Ingridge Generation OS — YamRail Unified Workspace
+Copyright 2026 Takehiro Otsu / YamRail
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+This unified workspace line is maintained under dual-licensing separately from
+standalone GPL-3.0 / AGPL-3.0 release lines of individual crates.
+
+Third-Party Notices:
+- crates/yr-cvss4 incorporates CVSS v4.0 MacroVector lookup tables and rounding
+  rules derived from FIRST.org / FIRSTdotorg/cvss-v4-calculator (BSD-2-Clause).
+  See crates/yr-cvss4/THIRD_PARTY_NOTICES.md for full attribution.
