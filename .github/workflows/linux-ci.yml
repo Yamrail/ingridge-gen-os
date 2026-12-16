@@ -1,0 +1,79 @@
+name: Linux CI (11 Crates, OS Isolation, Quarantine, SHA256)
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-linux:
+    name: Ubuntu Linux Full Verification (11 Crates + linux_ns + board-dag + Quarantine)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Linux namespace & AVX2 host capabilities
+        run: |
+          uname -a
+          unshare --version
+          setpriv --version
+          grep -o -m1 'avx2' /proc/cpuinfo || echo "AVX2_NOT_PRESENT_SCALAR_FALLBACK"
+          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          fi
+          unshare --user --map-root-user --mount --net true
+
+      - name: Install Rust stable toolchain with clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Verify Cargo.lock has zero external registry crates
+        run: |
+          python3 -c '
+          import re
+          text = open("Cargo.lock", encoding="utf-8").read()
+          pkgs = re.findall(r"^name = \"([^\"]+)\"", text, re.M)
+          ext = re.findall(r"^source = \"([^\"]+)\"", text, re.M)
+          print("WORKSPACE_CRATES:", len(pkgs), pkgs)
+          print("EXTERNAL_CRATES:", ext)
+          assert len(ext) == 0, f"Unexpected external crates: {ext}"
+          assert len(pkgs) == 11, f"Expected 11 workspace crates, got {len(pkgs)}"
+          '
+
+      - name: Build CLI binaries (offline / locked)
+        run: |
+          cargo build --offline --locked \
+            -p yr-env-gate --bin yr-env-gate \
+            -p yr-cvss4 --bin yr-cvss4 \
+            -p yr-pub-quarantine --bin yr-pub-quarantine \
+            -p yr-utf8-geom --bin yr-utf8-geom \
+            -p yr-bandog --bin yr-bandog \
+            -p yr-cad-quarantine --bin yr-cad-quarantine \
+            -p yr-calc-gate --bin yr-calc-gate
+
+      - name: Run full workspace Rust tests (11 crates + Linux linux_ns isolation + AVX2 parity)
+        run: cargo test --workspace --offline --locked --all-targets
+
+      - name: Run Clippy across all 11 crates (-D warnings)
+        run: cargo clippy --workspace --offline --locked --all-targets -- -D warnings
+
+      - name: Run board-dag R003 (117 tests) and unified_bridge (6 tests) in normal and -O modes
+        run: |
+          python3 -m unittest discover -s board_control/board-dag -p "test_*.py"
+          python3 -O -m unittest discover -s board_control/board-dag -p "test_*.py"
+          python3 -m unittest board_control/test_unified_bridge.py
+          python3 -O -m unittest board_control/test_unified_bridge.py
+
+      - name: Run yr-pub-quarantine (12 rules, 0 violations)
+        run: ./target/debug/yr-pub-quarantine scan . --allowlist quarantine_allowlist.tsv
+
+      - name: Verify RELEASE_SHA256SUMS.txt integrity
+        run: sha256sum -c RELEASE_SHA256SUMS.txt
