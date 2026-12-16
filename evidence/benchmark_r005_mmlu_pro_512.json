@@ -1,0 +1,64 @@
+{
+  "spec_id": "YAMRAIL-INGRIDGE-GEN-OS-MMLU-PRO-512-PLAN-A-COMMIT-R003",
+  "date_utc": "2026-12-16T06:24:17.080830+00:00",
+  "total_cost_usd": 0.0,
+  "controlled_variable": {
+    "max_tokens_r001": 64,
+    "max_tokens_r002_r003": 512
+  },
+  "fixed_parameters": {
+    "temperature": 0.0,
+    "top_p": 1.0,
+    "seed": 42,
+    "dataset_subset_size": 30
+  },
+  "r001_baseline_preserved": {
+    "openai/gpt-oss-120b": {
+      "passed": 16,
+      "total": 30,
+      "acc": 0.5333
+    },
+    "openai/gpt-oss-20b": {
+      "passed": 17,
+      "total": 30,
+      "acc": 0.5667
+    }
+  },
+  "ledger_file": "evidence/benchmark_r005_mmlu_pro_512_ledger.jsonl",
+  "ledger_entries_total": 22,
+  "ledger_tail_sha256": "9109724502bc361b8cb884e91c4d4178e75368f1b62ea8ad8b46fb505f9341b7",
+  "mmlu_pro_512_partial_results": [
+    {
+      "model_id": "openai/gpt-oss-120b",
+      "backend": "groq_free",
+      "cost_usd": 0.0,
+      "max_tokens": 512,
+      "completed_range": "idx:0..11",
+      "completed_count": 12,
+      "correct_count": 12,
+      "accuracy_partial": 1.0,
+      "finish_reason_stop_count": 12,
+      "finish_reason_length_count": 0,
+      "output_tokens_range": "48..165",
+      "gate_overhead_ms_p50": 50.56,
+      "gate_overhead_ms_p95": 66.01,
+      "stop_reason": "GROQ_FREE_RPD_100_EXHAUSTED"
+    },
+    {
+      "model_id": "openai/gpt-oss-20b",
+      "backend": "groq_free",
+      "cost_usd": 0.0,
+      "max_tokens": 512,
+      "completed_range": "idx:0..9",
+      "completed_count": 10,
+      "correct_count": 10,
+      "accuracy_partial": 1.0,
+      "finish_reason_stop_count": 10,
+      "finish_reason_length_count": 0,
+      "output_tokens_range": "43..199",
+      "gate_overhead_ms_p50": 43.04,
+      "gate_overhead_ms_p95": 53.82,
+      "stop_reason": "GROQ_FREE_RPD_100_EXHAUSTED"
+    }
+  ]
+}
