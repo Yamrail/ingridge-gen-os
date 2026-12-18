@@ -1,0 +1,112 @@
+schema: YR_CIEP_P018_F01_DIRECT_COMPARISON_IVV_R001
+deliverable: 07_CLAIMS_EVIDENCE_MATRIX.yaml
+date: "2026-12-18"
+execution_mode: LOCAL_READ_ONLY_IVV
+original_files_mutated: 0
+repository_commit_performed: false
+repository_push_performed: false
+
+compared_artifacts:
+  old_commit_sha: "NOT_IN_GIT"
+  old_artifact_path: "YR_CIEP_P018_PACKAGE_20261218/prototype-audit-fix/src/main.rs"
+  old_artifact_sha256: "6cd9b39231cc0fd4b17ce2472078e78e9df40aeb5fbc4bb417c4d72b69a62ca7"
+  new_repo: "Yamrail/ingridge-gen-os"
+  new_commit_sha: "8a33c241b50a9368f9f3eff752779892e9a712ca"
+  new_tag: "v0.2.0-ciep-p018-hold"
+  new_index_rs_sha256: "6573dacb77dfe374ee92e11ff2d92f8024e93e297bc4bfd013cd1083093192e6"
+
+environment:
+  cpu: "Intel(R) Core(TM) i5-8250U (4C/8T)"
+  os: "Windows 11 Pro"
+  rustc: "rustc 1.100.1 (20ddd0171 2026-11-25)"
+  opt_flags: "opt-level=3, lto=thin, codegen-units=1 (--release --offline)"
+  hardware_pmc_counters: "NOT_RUN (unavailable in Windows user-mode without privileged ETW/perf)"
+
+claims_evidence_matrix:
+  - claim_id: C01_SPEEDUP
+    statement: "F01 fix achieves >=3,192x speedup at n=400 continuous revisions on 1 entity"
+    evidence_state: OBSERVED
+    evidence_id: "WP02-BENCH-N400"
+    finding: >
+      Reported 3,192x was a cross-machine ratio (Linux 28,152.4ms vs Windows 8.819ms).
+      Same-machine, same-compiler, same-input reproduction on i5-8250U measured
+      OLD median 88,028.07 ms (3 runs) vs NEW median 4.055 ms (30 runs) = 21,709.60x speedup.
+      At n=10, speedup is 0.96x (proving speedup is asymptotic, not constant-factor).
+    verdict: VERIFIED_EXCEEDED_ON_SAME_HARDWARE
+
+  - claim_id: C02_COLLISION_REDUCTION
+    statement: "Conflict records drop from 79,800 to 399 (200x) and checks from 3.184B to 399"
+    evidence_state: OBSERVED
+    evidence_id: "WP02-COUNTS-N400"
+    finding: >
+      Confirmed in source code and execution trace: OLD emits C(400,2)=79,800 pairwise
+      REVISION_CHANGE strings and performs 3,184,059,900 Vec::contains comparisons;
+      NEW emits 399 sequential head-transition records in BTreeSet (399 checks).
+    verdict: VERIFIED
+
+  - claim_id: C03_SEMANTIC_EQUIVALENCE
+    statement: "NEW preserves the same safety verdict (CONFLICT) without omitting required checks"
+    evidence_state: OBSERVED
+    evidence_id: "WP03-CE01-CE10"
+    finding: >
+      Final safety verdict (effective_assessment) is semantically equivalent across
+      CE01, CE02, CE03, CE06, CE09, CE10, and strictly stronger (fixing OLD_DEFECTs)
+      on CE04 (F03), CE05 (F06), CE07 (F04), CE08 (F07). Audit log granularity changes
+      from all-pairs O(n^2) edges to head-transition chain O(n) while retaining all n
+      revisions in records.
+    verdict: VERIFIED_WITH_LOG_GRANULARITY_NOTE
+
+  - claim_id: C04_COMPLEXITY_IMPROVEMENT
+    statement: "Asymptotic complexity improves from Theta(n^4) time / Theta(n^2) space to Theta(n log n) time / Theta(n) space"
+    evidence_state: SOURCE_CONFIRMED
+    evidence_id: "WP01-WP04-SCALING"
+    finding: >
+      Confirmed both analytically (nested prior-pair loop x linear Vec::contains over O(k^2) vec)
+      and empirically (OLD doubling ratios 13.04x / 19.68x / 30.28x with L3 spill;
+      NEW doubling ratios 2.06x / 1.93x / 1.94x / 2.00x / 2.05x up to n=1600).
+    verdict: VERIFIED
+
+  - claim_id: C05_BRANCH_REDUCTION
+    statement: "Branch reduction is the primary cause of the speedup"
+    evidence_state: NOT_RUN
+    evidence_id: "WP02-PMC-UNAVAILABLE / WP04-CAUSAL"
+    finding: >
+      Hardware branch_misses counter is NOT_RUN on Windows user-mode. However, n=10
+      speedup of 0.96x and 3,184,059,900 -> 399 comparison reduction prove the primary
+      causes are algorithmic complexity (Theta(n^4)->Theta(n log n)), candidate reduction
+      (200x), and L3 cache containment (21.76MB -> 0.56MB), NOT branch reduction.
+    verdict: REFUTED_AS_PRIMARY_CAUSE
+
+  - claim_id: C06_FAIL_CLOSED_PRESERVATION
+    statement: "Fail-closed, authority_effect=NONE, Evidence lineage, and 43/43 tests hold"
+    evidence_state: OBSERVED
+    evidence_id: "WP06-TEST-43-43"
+    finding: >
+      cargo fmt --check (0), cargo clippy -D warnings (0), cargo test --release --offline
+      (43/43 PASS, 4/4 mutants killed), CE01-CE10 zero NEW_DEFECTs.
+    verdict: VERIFIED
+
+  - claim_id: C07_ATG_APPLICABILITY
+    statement: "Arithmetic Tensor Geometry lower-bound theorem applies to F01"
+    evidence_state: SOURCE_CONFIRMED
+    evidence_id: "WP05-ATG-REVIEW"
+    finding: >
+      NOT APPLICABLE. Implementation uses standard BTreeMap/BTreeSet indexing
+      (ORDINARY_INDEX_OPTIMIZATION / SHARED_INDEX_ENGINEERING_ANALOGY). No tensor
+      product, support set I, point configuration S, or D_{I,d} exists in code.
+    verdict: REJECTED_NOT_MATHEMATICALLY_APPLICABLE
+
+final_verdict:
+  status: PARTIALLY_VERIFIED
+  summary: >
+    F01 speedup (reproduced at 21,709.60x on identical hardware vs 3,192x cross-machine report),
+    Theta(n^4)->Theta(n log n) complexity improvement, semantic safety equivalence (0 NEW_DEFECTs,
+    4 OLD_DEFECTs fixed), and 43/43 fail-closed regression invariants are VERIFIED.
+    Status is PARTIALLY_VERIFIED (not full VERIFIED) because: (1) old baseline is a pinned zip
+    artifact rather than a Git commit, (2) hardware PMC counters and OLD n=800/1600 are NOT_RUN,
+    (3) ATG theorem applicability is explicitly NOT_APPLICABLE, and (4) production blockers
+    BLOCKER-01..04 remain open under HOLD.
+  authorization:
+    automated_worker: NONE
+    final_decision: HUMAN_ONLY
+    production_release: PROHIBITED_WITHOUT_HUMAN_APPROVAL

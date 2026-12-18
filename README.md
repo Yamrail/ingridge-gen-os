@@ -122,15 +122,36 @@ Across **34,455 SHA-256 hash-chained evaluations** (cumulative R003–R009 spend
 
 ## CIEP P018 Research Prototype (`prototypes/yr-ciep-p018/`, Status: `HOLD`)
 
-> **Governance Banner (`HOLD` / `Sieve: GO_HOLD`)**: `verdict: HOLD` | `human_review_required: true` | `canonical: false` | `production_integration_authorized: false` | `hold_release_authorized: false` | `authority_effect: NONE` | `d01_d06_adoption: HUMAN_HOLD`. This is a versioned research/sandbox release (`v0.2.0-ciep-p018-hold`) and does **not** lift `HOLD` or authorize production integration.
+> **Language Policy**: English is the **primary / authoritative** version; Japanese is **secondary / non-authoritative** (English prevails on any discrepancy).  
+> **Governance Banner (`HOLD` / `Sieve: GO_HOLD` / `IV&V: PARTIALLY_VERIFIED`)**: `verdict: HOLD` | `human_review_required: true` | `canonical_production_status: false` | `production_integration_authorized: false` | `hold_release_authorized: false` | `authority_effect: NONE` | `d01_d06_adoption: HUMAN_HOLD` | `adaptive_routing_decision: DO_NOT_IMPLEMENT_SINGLE_PATH_ONLY` | `atg_theorem_claim: NOT_APPLICABLE`.  
+> *(日本語参考: HOLD / Sieve: GO_HOLD / IV&V: PARTIALLY_VERIFIED / 人手ゲート必須 / 権限影響なし / 適応ルーティング不採用 / ATG定理非適用)*  
+> This is a versioned research/sandbox release (`v0.2.0-ciep-p018-hold-r2`) and does **not** lift `HOLD` or authorize production integration.
 
-- **Zero-dependency Rust crate (`std` only, `#![forbid(unsafe_code)]`, 0 warnings)**: [`prototypes/yr-ciep-p018/`](prototypes/yr-ciep-p018/) (`cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings`, `cargo test --release --offline`: **43 / 43 PASS**, 4/4 mutant kills, F01–F14 hardened).
-- **F01 Quartic Blowup Fix (`n=400` revisions on 1 entity)**: `79,800 → 399` conflicts (**200x**), `28,152.4 ms → 8.819 ms` (**3,192x**), `21.76 MB → 0.56 MB` (**39.1x**).
+- **Boundary Statement (EN / JA)**:
+  - **EN**: Common-index optimization is strong on concentrated retries, hot-key spikes, and bursty event/telemetry ingestion (e.g., disaster/river monitoring bursts), while sparse/distributed workloads are dominated by mandatory boundary-validation fixed costs (`~5.24–5.60 us/record` in Group D; `~16.2 us/record` in MCAF 5,761-obs run).
+  - **JA**: 共通添字最適化は集中リトライ・ホットキー急増・突発イベント／テレメトリ取込（例：防災・河川監視のバースト）に強く、疎／分散ワークロードでは必須の境界検証固定費（Group Dで約`5.24–5.60 us/件`、MCAF 5,761件計測で約`16.2 us/件`）が支配的となる。
+- **Zero-Dependency Rust Crate (`std` only, `#![forbid(unsafe_code)]`, 0 warnings)**: [`prototypes/yr-ciep-p018/`](prototypes/yr-ciep-p018/) (`cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings`, `cargo test --release --offline`: **43 / 43 PASS**, 4/4 mutant kills, F01–F14 hardened).
+- **Same-Machine CIEP F01 IV&V** (`Intel Core i5-8250U`, `rustc 1.100.1`, `-C opt-level=3`; [`IVV_BOUNDARY_SUMMARY_20261218.md`](prototypes/yr-ciep-p018/IVV_BOUNDARY_SUMMARY_20261218.md)):
+  - `n=400` hotspot speedup: **`21,709.60x`** (`88,028.07 ms -> 4.055 ms`; collisions `79,800 -> 399`); asymptotic shift `Theta(n^4)/Theta(n^2) -> Theta(n log n)/Theta(n)`. *(EN: Prior `3,192x` was cross-environment; `n=10` was `0.96x`. / JA: 既報の3,192倍は異機種比較であり、n=10は0.96x。)*
+- **46-Cell Multi-Regime Breakeven & MCAF-Fleet IV&V** (`prototypes/yr-ciep-p018/ivv_evidence/`):
+
+| Regime / Workload | Measured Boundary (`B_NEW_SHARED_INDEX` vs `C_OLD_EQUIVALENT_VALIDATION`) |
+|---|---|
+| Group D validation fixed cost | `5.236 – 5.596 us/record` (flat across all 46 cells) |
+| R1 Single Hot Entity | `r=1..4` `OLD_FASTER` (`0.70–0.80x`), `r=6..12` `TIE` (`0.956–0.985x`), `r>=16` `NEW_FASTER` (up to **`1,256.99x`** @ `r=200`) |
+| R2 Uniform (`E x r`) | `E=128, r=4` `NEW_FASTER` (`1.107x`); `E=16, r=64` `NEW_FASTER` (**`428.30x`**) |
+| R3 Skew (`N=500`) | `share=0.10` `NEW_FASTER` (`2.286x`), `share=0.25` (**`63.26x`**); `B` flat `5.09–5.54 ms` |
+| R4 Read/Write Ratio | `100:0`..`10:90` all `NEW_FASTER` (`3.71x–12.39x`) |
+| R5 Collision Density (`N=500`) | `LOW(100x5)` `1.375x` -> `HIGH(5x100)` **`488.50x`** |
+| Distributed MCAF (`5,761` obs) | `93.558 ms` median (`p95=121.176 ms`, `p99=200.611 ms`, `61,577.0 rec/s`, RSS `70.65 MB`; `0.122x` vs simplified old) |
+| Equivalence & Safety | `0` mismatches, `0` `BOGUS`/`HOLD_GENKA` `PASS` leaks, `4/4` forged `PASS` rejected, router/GENKA `u64` unchanged |
+
+- **Adaptive Routing & ATG Notice**: `adaptive_routing_decision: DO_NOT_IMPLEMENT_SINGLE_PATH_ONLY` (design study only; cold-path gain `~3.8 us/rec` does not justify `Theta(n^4)` misprediction DoS or dual-path audit complexity). `atg_theorem_claim: NOT_APPLICABLE` (classical data-structure remediation, not an ATG lower-bound theorem proof).
 - **1.2M Dirty Real-Corpus Stress Test** ([`YR_CIEP_P018_REAL_CORPUS_1M_REPORT_20261218.yaml`](prototypes/yr-ciep-p018/YR_CIEP_P018_REAL_CORPUS_1M_REPORT_20261218.yaml)): **1,207,343** heterogeneous public records (`28,210.6 rec/s`, Peak RSS `4,051.28 MB`, 0 panics, 0 authority amplification, 0 silent DENY loss, 0 forged PASS; zero raw third-party corpora redistributed).
 - **Step 5 Read-Only Shadow Replay** ([`YR_CIEP_P018_STEP5_SHADOW_REPORT_20261218.yaml`](prototypes/yr-ciep-p018/YR_CIEP_P018_STEP5_SHADOW_REPORT_20261218.yaml)): **34,671** Ingridge OS + **5,761** MCAF-Fleet real observations replayed with 0/186 source mutations and bit-exact 2-run `dump_hash` parity.
-- **J-AISI v1.20 Audit & Sieve Pre-Publish Gate**: [`YR_CIEP_P018_J_AISI_V120_SAFETY_AUDIT_20261218.yaml`](prototypes/yr-ciep-p018/YR_CIEP_P018_J_AISI_V120_SAFETY_AUDIT_20261218.yaml) | [`YR_CIEP_P018_SIEVE_PRE_PUBLISH_REPORT_20261218.yaml`](prototypes/yr-ciep-p018/YR_CIEP_P018_SIEVE_PRE_PUBLISH_REPORT_20261218.yaml) (`GO_HOLD`) | [`SHA256SUMS`](prototypes/yr-ciep-p018/SHA256SUMS) (`677502e03b89bf96...`).
+- **J-AISI v1.20 Audit, Sieve & Manifest**: [`YR_CIEP_P018_J_AISI_V120_SAFETY_AUDIT_20261218.yaml`](prototypes/yr-ciep-p018/YR_CIEP_P018_J_AISI_V120_SAFETY_AUDIT_20261218.yaml) | [`YR_CIEP_P018_SIEVE_PRE_PUBLISH_REPORT_20261218.yaml`](prototypes/yr-ciep-p018/YR_CIEP_P018_SIEVE_PRE_PUBLISH_REPORT_20261218.yaml) (`GO_HOLD`) | [`SHA256SUMS`](prototypes/yr-ciep-p018/SHA256SUMS).
 - **Remaining Blockers (`BLOCKER-01..04`)**:
-  1. `BLOCKER-01`: Human Gate sign-off on `D01–D06` canonical adoption and explicit `HOLD` release.
-  2. `BLOCKER-02` (J-AISI §3.6 / GAP-01): Implement Ed25519 caller authentication (`SignedIngressEnvelope` / `IngressVerifier`).
-  3. `BLOCKER-03` (J-AISI §3.11.2 / GAP-03): Wire read-only `CiepAdvisorySignal` handoff into upstream control planes (`FactoryGate` / `MCAF Router`) while keeping `authority_effect=NONE`.
-  4. `BLOCKER-04`: Human Gate approval of `ADAPTER_CONTRACT_DRAFT_20261218.yaml` vocabulary mappings.
+  1. `BLOCKER-01 (GOVERNANCE): D01-D06 canonical adoption and explicit HOLD release approval` *(JA: D01-D06の正本採否および明示的なHOLD解除承認)*
+  2. `BLOCKER-02 (J-AISI 3.6 / GAP-01): Ed25519 caller authentication and SignedIngressEnvelope verification` *(JA: Ed25519呼出元認証およびSignedIngressEnvelope検証)*
+  3. `BLOCKER-03 (J-AISI 3.11.2 / GAP-03): Read-only CiepAdvisorySignal upstream control-plane integration` *(JA: 上流制御プレーンとの読み取り専用CiepAdvisorySignal連携)*
+  4. `BLOCKER-04 (ADAPTER VOCABULARY): Approval of ADAPTER_CONTRACT_DRAFT_20261218.yaml mappings` *(JA: ADAPTER_CONTRACT_DRAFT_20261218.yaml マッピングの承認)*

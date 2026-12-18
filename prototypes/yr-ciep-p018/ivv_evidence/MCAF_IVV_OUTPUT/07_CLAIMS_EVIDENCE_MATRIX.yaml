@@ -1,0 +1,67 @@
+schema: YR_MCAF_SHARED_INDEX_OPTIMIZATION_IVV_R001
+deliverable: 07_CLAIMS_EVIDENCE_MATRIX.yaml
+date: "2026-12-18"
+execution_mode: READ_ONLY_ADVERSARIAL_IVV
+source_files_checked: 177
+source_files_mutated: 0
+external_publication_performed: false
+
+refs_verified:
+  mcaf_github_ref: "Yamrail/yr-gates-rs@e16b47adbb79a3abce3c3f1cef5579e20d80f8d0 (tag: v0.2.0-ciep-p018-hold)"
+  mcaf_hf_mirror: "YamRail/mcaf-fleet-benchmark@0d0e80cc5498"
+  ciep_canonical_ref: "Yamrail/ingridge-gen-os@8a33c241b50a9368f9f3eff752779892e9a712ca"
+  environment: "Intel Core i5-8250U / Windows 11 Pro / rustc 1.100.1 / --release --offline"
+  hardware_pmc_counters: "NOT_RUN"
+
+claims_evidence_matrix:
+  - claim_id: MCAF_C01_PERFORMANCE
+    statement: "Same-machine MCAF-Fleet throughput, p50/p95/p99, peak RSS, and hot-retry speedup"
+    evidence_state: OBSERVED
+    evidence: >
+      SPREAD_5761 (30 runs): NEW median 93.558 ms (p95=121.176 ms, p99=200.611 ms, 61,577.0 rec/s,
+      dump_bytes=6,858,223 B, peak_rss=70.65 MB); stripped unvalidated OLD median 11.389 ms (speedup 0.122x
+      because spread workload has 1 obs/entity while NEW runs 3x SHA-256 + F02/F06/F07 validation).
+      HOT retry (10 runs): n=100 77.15x (139.770 vs 1.812 ms); n=200 822.71x (2,811.524 vs 3.417 ms).
+    verdict: VERIFIED
+
+  - claim_id: MCAF_C02_SEMANTIC_EQUIVALENCE
+    statement: "OLD vs NEW assessment equivalence across all 5,761 real MCAF observations + 1 Work -> many Executions"
+    evidence_state: OBSERVED
+    evidence: "0 / 5,761 assessment mismatches (HOLD=693, UNKNOWN=4,918, VERIFIED_PASS=150); 26 Works -> 5,595 distinct Executions; dump_hash=bbf9b96454e4fa5d... bit-identical to Step 5."
+    verdict: VERIFIED
+
+  - claim_id: MCAF_C03_FAIL_CLOSED_AND_QUANTIZED
+    statement: "BOGUS, HOLD_GENKA_*, and quantized untrusted PASS never escalate to VERIFIED_PASS"
+    evidence_state: OBSERVED
+    evidence: "bogus_pass_leaks=0 (196 cases), hold_genka_pass_leaks=0 (995 cases), forged_pass_accepted=0 (4/4 rejected at boundary)."
+    verdict: VERIFIED
+
+  - claim_id: MCAF_C04_NONINTERFERENCE
+    statement: "authority_effect=NONE, router_step.jsonl transitions & genka.jsonl u64 values strictly unchanged"
+    evidence_state: OBSERVED
+    evidence: "authority_amp=0, source_files_mutated=0/177, router_seq_identical=true (4,452 transitions), genka_u64_identical=true (1,000 cases)."
+    verdict: VERIFIED
+
+  - claim_id: MCAF_C05_ATG_BOUNDARY
+    statement: "ATG mathematical lower-bound theorem applies to MCAF shared-index structure"
+    evidence_state: SOURCE_CONFIRMED
+    evidence: "NOT_APPLICABLE (ORDINARY_INDEX_OPTIMIZATION / SHARED_INDEX_ENGINEERING_ANALOGY only)."
+    verdict: REJECTED_NOT_MATHEMATICALLY_APPLICABLE
+
+  - claim_id: MCAF_C06_BLOCKERS_OPEN
+    statement: "BLOCKER-01..04 (incl. GAP-01 Ed25519 auth & GAP-03 control-loop advisory) remain explicitly OPEN"
+    evidence_state: SOURCE_CONFIRMED
+    evidence: "Verified OPEN across all reports; HOLD maintained."
+    verdict: VERIFIED
+
+final_verdict:
+  status: PARTIALLY_VERIFIED
+  governance_state: HOLD
+  summary: >
+    All MCAF-Fleet safety, noninterference (0/177 mutations, 4,452 router transitions & 1,000 GENKA u64
+    invariant), semantic equivalence (0/5,761 mismatches), fail-closed quarantine (0 BOGUS/HOLD_GENKA/quantized
+    PASS leaks), and hot-retry F01 scaling (822.71x at n=200) claims are VERIFIED on identical hardware.
+    Status is PARTIALLY_VERIFIED (under HOLD) because: (1) hardware PMC counters are NOT_RUN,
+    (2) spread-workload speedup is 0.122x vs stripped unvalidated OLD due to full SHA-256 boundary checks
+    (though still 61,577 rec/s), (3) ATG theorem connection is NOT_APPLICABLE, and (4) BLOCKER-01..04 remain OPEN.
+  final_authority: HUMAN_ONLY
