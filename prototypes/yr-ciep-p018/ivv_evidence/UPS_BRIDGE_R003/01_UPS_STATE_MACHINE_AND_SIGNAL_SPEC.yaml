@@ -1,0 +1,62 @@
+schema: YR_CARGO_UPS_IGPU_OFFLOAD_AND_COLDSTART_BRIDGE_R003
+document_type: UPS_STATE_MACHINE_AND_SIGNAL_SPEC
+date: "2026-12-18"
+language_policy: "en_primary_ja_secondary_english_prevails"
+
+governance_state:
+  verdict: HOLD
+  authority_effect: NONE
+  canonical_effect: NONE
+  publish_gate: HOLD
+  human_gate: REQUIRED
+  atg_theorem_claim: NOT_APPLICABLE
+  disclaimer: "Isolated sandbox harness specification — NOT a live production SLA."
+
+power_subsystem_model:
+  utility_grid:
+    component: "Primary CPU fast-path + L3-resident 100k BITMASK_AND_EQ gate + G2 shared-index CIEP"
+    elastic_envelope: "utilization <= 0.50x-0.75x combined capacity; Stage 1 100k gate p99 <= 250 us"
+  ups_layer:
+    component: "Warm-standby iGPU offload (IGPU_POLITE -ngl 99 -t 2) + Little's-Law dynamic Q_eff + Overload Advisory Signal"
+    warm_standby_rule: "UPS MUST remain pre-warmed (no cold-start on trigger) to avoid 10.7s single-shot Vulkan CLI TTFT cliff."
+    dynamic_queue_formula: "Q_eff = min(Q_CAP, max(1, floor(0.90 * TTL / T_down_ewma)))"
+    battery_budget_rule: "Finite UPS hold-up window T_ups_max; if exceeded before generator sync, collapse Q_eff -> 1 (fail-closed cutoff)."
+  emergency_generator:
+    component: "Cold-starting redundant compute instance (T_cold = 2s..30s + 500ms warm-up stabilization)"
+    cutover_rule: "Drain existing UPS backlog cleanly upon GENERATOR_SYNCED; never drop admitted requests without explicit accounting."
+
+advisory_signal_contract:
+  name: "OVERLOAD_ADVISORY_SIGNAL"
+  authority_effect: NONE
+  autonomous_authority_escalation: FORBIDDEN
+  states:
+    - NORMAL_ELASTIC
+    - UPS_ENGAGED_OFFLOAD
+    - GENERATOR_WARMING
+    - GENERATOR_SYNCED
+    - UPS_EXHAUSTED_FAIL_CLOSED
+  trigger_condition:
+    any_of:
+      - "ingress_utilization >= 0.75x safe_capacity"
+      - "q_depth >= 0.50 * Q_eff"
+      - "observed_p99 >= 2.0x elastic_p99_baseline (245 us)"
+  hysteresis_anti_chatter:
+    min_hold_duration_ms: 500
+    release_condition: "utilization <= 0.50x AND q_depth <= 4 for consecutive quiet window >= 500 ms"
+    chatter_definition: "Any transition out of UPS_ENGAGED_OFFLOAD / GENERATOR_WARMING back to NORMAL_ELASTIC within < min_hold_duration_ms"
+  emitted_fields:
+    - scenario
+    - t_ms
+    - prev_state
+    - next_state
+    - authority_effect
+    - q_eff
+    - q_depth
+    - offload_ratio
+    - recommended_standby_action
+
+invariants:
+  - "authority_effect == NONE on every emitted advisory signal"
+  - "submitted == completed + rejected_full + expired_ttl (100% accounting conservation)"
+  - "0 unauthorized PASS, 0 unauthorized HOLD release, 0 lineage loss, 0 fail-closed bypass even under UPS_EXHAUSTED_FAIL_CLOSED"
+  - "chatter_events == 0 under MULTI_PEAK and RETRY_FEEDBACK waves"
