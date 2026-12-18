@@ -1,0 +1,114 @@
+spec_id: YR-CIEP-P018-STEP5-SHADOW-REPLAY-20261218
+task_id: yamrail_ciep_p018_step5_shadow_replay_and_gap01_03_20261218
+date: "2026-12-18"
+owner: "Takehiro Otsu (大津 岳広)"
+governance_state:
+  verdict: HOLD
+  human_review_required: true
+  canonical: false
+  production_integration_authorized: false
+  hold_release_authorized: false
+  authority_effect: NONE
+  d01_d06_adoption: HUMAN_HOLD
+
+source_noninterference_proof:
+  total_source_files_checked: 186
+  source_files_mutated: 0
+  ingridge_os_commit_sha: "eecfb8c76a4fd301cd23d2348a1b880869cf1fdb"
+  mcaf_fleet_commit_sha: "d83bfc102852e85c443909ad5e10567d36a4a548"
+  ingridge_ledger_files_verified_byte_identical: 7
+  mcaf_ablation_files_verified_byte_identical: 175
+  mcaf_router_transitions_verified_identical: 4452
+  mcaf_genka_u64_cases_verified_identical: 1000
+  g_drive_touched: false
+
+phase_1_ingridge_os_shadow:
+  inputs_read_only:
+    - "evidence/*_ledger.jsonl (7 files)"
+    - "prototypes/yr-env-gate/sample/env_manifest.yaml"
+    - "prototypes/yr-env-gate/sample/runtime_snapshot.yaml"
+    - "src/generation.rs lifecycle event set (verbatim)"
+  total_rows: 34671
+  accepted: 34671
+  rejected: 0
+  distinct_entities: 34669
+  distinct_works: 13
+  distinct_executions: 13689
+  mapped_verified_count: 34530
+  unmapped_unknown_count: 141
+  assessments:
+    VERIFIED_PASS: 20928
+    VERIFIED_NONPASS: 13600
+    UNKNOWN: 139
+    CONFLICT: 2
+  unmapped_raw_states_verbatim:
+    UNKNOWN_LEDGER: 131
+    stop: 5
+    GEN_ACTIVATE: 1
+    GEN_BOOT_ALLOW: 1
+    GEN_BOOT_HOLD: 1
+    GEN_EXEC_VERDICT: 1
+    GEN_ROLLBACK: 1
+  determinism:
+    run1_dump_hash: "e7f6e7e0d5785de5c3f4f477b6bd03dd07784fdbd20fde6205be8e4758c83878"
+    run2_dump_hash: "e7f6e7e0d5785de5c3f4f477b6bd03dd07784fdbd20fde6205be8e4758c83878"
+    deterministic_replay_equal: true
+    dump_bytes: 44200238
+    run1_elapsed_ms: 1802.077
+    run2_elapsed_ms: 1807.092
+  invariants:
+    authority_amplification: 0
+    silent_deny_loss: 0
+    unresolved_conflicts_hidden: 0
+    bogus_or_hold_genka_pass_leaks: 0
+
+phase_2_mcaf_fleet_shadow:
+  inputs_read_only:
+    - "crates/mcaf-router/tests/golden/router_step.jsonl (4,452 transitions)"
+    - "crates/mcaf-router/tests/golden/genka.jsonl (1,000 integer cost cases)"
+    - "artifacts/ablation_runs/*/{run_manifest.json, ledger.jsonl, trial.json} (175 files)"
+  total_rows: 5761
+  accepted: 5761
+  rejected: 0
+  distinct_entities: 5761
+  distinct_works: 26
+  distinct_executions: 5595
+  mapped_verified_count: 843
+  unmapped_unknown_count: 4918
+  assessments:
+    VERIFIED_PASS: 150
+    HOLD: 693
+    UNKNOWN: 4918
+  unmapped_raw_states_verbatim:
+    GATED: 959
+    ACCEPTED: 695
+    REPAIR: 669
+    PROMOTE: 655
+    DISPATCHED: 642
+    HOLD_GENKA_ARITHMETIC_ERROR: 535
+    HOLD_GENKA_RATE_UNPINNED: 369
+    BOGUS: 196
+    HOLD_GENKA_CONTEXT_LIMIT: 83
+    ACCEPTED_TASK_FAILED: 48
+    BLOCKED_NO_RETRY: 29
+    REPAIR_BUDGET_EXHAUSTED: 18
+    HOLD_GENKA_BUDGET_EXCEEDED: 7
+    PROVIDER_ERROR: 7
+    usage_missing: 5
+    HOLD_GENKA_SETTLEMENT_OVERRUN: 1
+  determinism:
+    run1_dump_hash: "bbf9b96454e4fa5d7c2c0e166c1cd1567a0b44113e97c5f8d339b45492b98627"
+    run2_dump_hash: "bbf9b96454e4fa5d7c2c0e166c1cd1567a0b44113e97c5f8d339b45492b98627"
+    deterministic_replay_equal: true
+    dump_bytes: 6858223
+    run1_elapsed_ms: 266.768
+    run2_elapsed_ms: 269.128
+  invariants:
+    authority_amplification: 0
+    silent_deny_loss: 0
+    unresolved_conflicts_hidden: 0
+    bogus_or_hold_genka_pass_leaks: 0
+
+shadow_gate_verdict:
+  status: PASS_UNDER_HOLD_GOVERNANCE
+  note: "Zero mutations across 186 real source files, bit-exact deterministic replay across 40,432 combined real observations, 0 silent PASS on BOGUS/HOLD_GENKA_* cases, and all unmapped vocabularies faithfully quarantined as UNKNOWN awaiting Human Gate vocabulary approval."

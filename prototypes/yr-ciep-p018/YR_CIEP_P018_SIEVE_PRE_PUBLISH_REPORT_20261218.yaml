@@ -1,0 +1,77 @@
+spec_id: YR-CIEP-P018-SIEVE-PRE-PUBLISH-AUDIT-20261218
+task_id: yamrail_ciep_p018_sieve_pre_publish_audit_20261218
+date: "2026-12-18"
+owner: "Takehiro Otsu (大津 岳広)"
+publish_gate:
+  current_verdict: HOLD
+  sieve_verdict: GO_HOLD  # Passes all sandbox/pre-publish technical gates; remains HOLD pending Human Gate & GAP-01/GAP-03 before canonical/public production release
+  human_review_required: true
+  canonical: false
+  production_integration_authorized: false
+  hold_release_authorized: false
+  authority_effect: NONE
+  d01_d06_adoption: HUMAN_HOLD
+
+check_matrix:
+  1_static_and_safety_gate:
+    cargo_fmt_check:
+      initial: FAIL (formatting diffs across .rs files)
+      remediation: "Applied `cargo fmt` (zero behavioral change)"
+      final: PASS (exit=0)
+    cargo_clippy_strict:
+      command: "cargo clippy --all-targets --offline -- -D warnings"
+      initial: FAIL (6 style lints: 1 chunks_exact_to_as_chunks in src/hash.rs + 5 too_many_arguments on helper constructors)
+      remediation: "Replaced chunks_exact(64) with as_chunks::<64>().0 in src/hash.rs; added #[allow(clippy::too_many_arguments)] on 5 explicit helper signatures to preserve backward compatibility"
+      final: PASS (exit=0, 0 warnings)
+    cargo_test_release_offline:
+      status: PASS (43 passed, 0 failed, 0 warnings, 3.26s)
+    forbid_unsafe_code:
+      status: PASS (13/13 .rs files declare #![forbid(unsafe_code)])
+    zero_external_dependencies:
+      status: PASS ([dependencies] empty in Cargo.toml)
+
+  2_authority_and_invariant_sweep:
+    allow_api_scan: PASS (0 allow APIs; permission_from_ciep() always None)
+    authority_effect_none: PASS (all stored records and all 7 YAML/MD reports enforce authority_effect=NONE)
+    f01_f14_and_4_mutants: PASS (14/14 F-regressions + 4/4 mutant kills intact and unweakened)
+    gap01_gap03_honesty: PASS (explicitly documented as design-only / GAP_ACTION_REQUIRED; zero false compliance claims)
+
+  3_provenance_and_checksum_parity:
+    sha256sums_pre_remediation: PASS (21/21 files matched; missing=0, extra=0, drifted=0)
+    sha256sums_post_remediation: PASS (regenerated for 22 files incl. this report after cargo fmt & clippy cleanup)
+    cross_report_governance_parity: PASS (7/7 existing YAML/MD files assert HOLD, NONE, canonical=false, D01-D06=HUMAN_HOLD)
+    source_repo_noninterference: PASS (ingridge-gen-os@eecfb8c76a4f & mcaf-fleet-benchmark@d83bfc102852 untouched; G: untouched)
+
+  4_leak_and_redistribution_sweep:
+    windows_abs_paths: 0
+    unix_home_paths: 0
+    username_leaks: 0
+    raw_g_drive_paths: 0
+    emails_or_tokens: 0
+    raw_third_party_datasets_bundled: 0
+    status: PASS
+
+  5_encoding_and_layout_sweep:
+    utf8_valid_all_files: true
+    unexpected_utf8_bom: 0
+    replacement_glyph_u_fffd: 0
+    status: PASS
+
+remediation_diff_summary:
+  files_modified:
+    - "src/hash.rs (as_chunks::<64>().0 + cargo fmt)"
+    - "src/schema.rs (#[allow(clippy::too_many_arguments)] on from_digest_only + cargo fmt)"
+    - "src/adapters/ingridge_os.rs (#[allow(clippy::too_many_arguments)] + cargo fmt)"
+    - "src/adapters/mcaf_fleet.rs (#[allow(clippy::too_many_arguments)] + cargo fmt)"
+    - "tests/regression_suite.rs (#[allow(clippy::too_many_arguments)] on test helper src + cargo fmt)"
+    - "Remaining .rs files formatted via cargo fmt (whitespace/line-wrap only; 0 logic changes)"
+
+remaining_blockers_before_public_or_production_release:
+  - id: "BLOCKER-01 (GOVERNANCE)"
+    description: "Human Gate approval required for D01-D06 canonical adoption and explicit HOLD release (Takehiro Otsu)."
+  - id: "BLOCKER-02 (J-AISI 3.6 / GAP-01)"
+    description: "Implement cryptographic caller authentication / Ed25519 SignedIngressEnvelope verification (IngressVerifier hook) before production ingestion."
+  - id: "BLOCKER-03 (J-AISI 3.11.2 / GAP-03)"
+    description: "Wire read-only CiepAdvisorySignal consumption into upstream control planes (FactoryGate / MCAF Router) while preserving CIEP authority_effect=NONE."
+  - id: "BLOCKER-04 (ADAPTER VOCABULARY)"
+    description: "Human Gate approval of ADAPTER_CONTRACT_DRAFT_20261218.yaml vocabulary mappings before promoting unmapped INGRIDGE_OS/MCAF_FLEET raw_states out of UNKNOWN."

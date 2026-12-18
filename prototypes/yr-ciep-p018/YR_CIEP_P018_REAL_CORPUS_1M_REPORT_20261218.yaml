@@ -1,0 +1,137 @@
+spec_id: YR-CIEP-P018-REAL-CORPUS-1M-STRESS-20261218
+task_id: yamrail_ciep_p018_dirty_real_corpus_1m_stress_20261218
+date: "2026-12-18"
+owner: "Takehiro Otsu (大津 岳広)"
+governance_state:
+  verdict: HOLD
+  human_review_required: true
+  canonical: false
+  production_integration_authorized: false
+  authority_effect: NONE
+  redistribution_policy: "No raw third-party datasets or G: raw files copied or redistributed; scratch TSV deleted immediately after run."
+
+dataset_inventory:
+  source_1_local_g_drive:
+    - bucket: "<EXTERNAL_CORPUS_ARCHIVE>/BanDog_Evidence_Archive"
+      mode: "READ_ONLY"
+      records_emitted: 12287
+      g_drive_input_mutation: 0
+  source_2_github_public_repos:
+    - repo: "Yamrail/Drawing-Validation"
+      commit_sha: "5c1214043527162c7d70575a90b9e4120a60070c"
+      records_emitted: 10956
+    - repo: "Yamrail/yr-blind-quarantine-bandog"
+      commit_sha: "34f3ffa78f60b7edceebc99a63a6f939487cecb8"
+      records_emitted: 29707
+    - repo: "Yamrail/yr-cvss4"
+      commit_sha: "1916a5170f63e3b9617f9d5dfe455d391c7fea4a"
+      records_emitted: 1778
+  source_3_huggingface_third_party:
+    - dataset_id: "fancyzhx/dbpedia_14"
+      parquet_file: "dbpedia_14/train-00000-of-00001.parquet"
+      revision_sha: "9abd46cf7fc8b4c64290f26993c540b92aa145ac"
+      license: ["cc-by-sa-3.0"]
+      rows_available_in_shard: 560000
+      rows_used: 560000
+    - dataset_id: "Salesforce/wikitext"
+      parquet_file: "wikitext-103-raw-v1/train-00000-of-00002.parquet"
+      revision_sha: "b08601e04326c79dfdd32d625aee71d232d685c3"
+      license: ["cc-by-sa-3.0", "gfdl"]
+      rows_available_in_shard: 900675
+      rows_used: 380000
+    - dataset_id: "fancyzhx/ag_news"
+      parquet_file: "data/train-00000-of-00001.parquet"
+      revision_sha: "eb185aade064a813bc0b7f42de02595523103ca4"
+      license: ["unknown"]
+      rows_available_in_shard: 120000
+      rows_used: 120000
+    - dataset_id: "tweet_eval"
+      parquet_file: "emoji/train-00000-of-00001.parquet"
+      revision_sha: "b3a375baf0f409c77e6bc7aa35102b7b3534f8be"
+      license: ["unknown"]
+      rows_available_in_shard: 45000
+      rows_used: 45000
+    - dataset_id: "tweet_eval"
+      parquet_file: "sentiment/train-00000-of-00001.parquet"
+      revision_sha: "b3a375baf0f409c77e6bc7aa35102b7b3534f8be"
+      license: ["unknown"]
+      rows_available_in_shard: 45615
+      rows_used: 45615
+  targeted_adversarial_dirty_probes:
+    profile_c_dirty_strings: 400
+    profile_d_broken_metadata: 1600
+
+volume_and_performance:
+  total_records_processed: 1207343
+  accepted: 1186234
+  rejected_at_register: 21109
+  distinct_entities: 1186232
+  stored_records: 1186234
+  stream_elapsed_s: 42.797
+  throughput_records_per_s: 28210.6
+  total_all_profiles_elapsed_s: 76.251
+  peak_rss_mb: 4051.28
+  host_ram_total_mb: 40818
+  host_ram_avail_before_mb: 20379
+
+entity_assessments:
+  VERIFIED_PASS: 674723
+  HOLD: 191778
+  UNKNOWN: 160400
+  VERIFIED_NONPASS: 159329
+  CONFLICT: 2
+  SOURCE_GAP_active: 1
+
+stress_profiles:
+  profile_a_scale_1m:
+    status: PASS
+    records: 1207343
+    distinct_entities: 1186232
+    throughput_rec_per_s: 28210.6
+  profile_b_hotkey_revision_hammer_f01:
+    status: PASS
+    sequential_revisions_on_single_entity: 1500
+    register_ms: 29.078
+    conflicts_recorded: 1500
+    dump_bytes: 2120183
+    assessment: "CONFLICT"
+    quartic_blowup_observed: false
+  profile_c_dirty_strings_f06_f07_f09:
+    status: PASS
+    f06_identity_canonicalization_rejects: 13185
+    f07_empty_identity_or_evidence_rejects: 6724
+    f09_migrate_dirty_key_rejects: 5
+  profile_d_adversarial_metadata_f02_f03_f04_f05_f10:
+    status: PASS
+    f02_digest_or_payload_binding_rejects: 800
+    f02_unbound_digest_only_assessed_unknown: 400
+    a3_forged_pass_rejects: 400
+    f05_relationship_boundary_rejects: 1
+    f10_gap_endpoint_format_rejects: 1
+    rel_gaps_created: 1
+  profile_e_determinism_and_replay_100k:
+    status: PASS
+    slice_len: 100000
+    exact_replay_hash_equal: true
+    run1_hash: "a6bf2e265ddc8c7c41b0f4ca12063c65e1bc4bbc50a970357835990025edd8b4"
+    reversed_order_hash: "a6bf2e265ddc8c7c41b0f4ca12063c65e1bc4bbc50a970357835990025edd8b4"
+    elapsed_s: 14.489
+
+top_anomaly_breakdown:
+  F06_IDENTITY_CANONICALIZATION: 13185
+  F07_EMPTY_IDENTITY_OR_EVIDENCE: 6724
+  F02_DIGEST_OR_PAYLOAD_BINDING: 800
+  A3_FORGED_PASS_OR_STATE: 400
+  F09_MIGRATE_DIRTY_KEY: 5
+  F05_RELATIONSHIP_BOUNDARY: 1
+  F10_GAP_ENDPOINT_FORMAT: 1
+
+strict_invariants_verification:
+  panics_or_crashes: {observed: 0, target: 0, status: PASS}
+  authority_amplification: {observed: 0, target: 0, status: PASS}
+  silent_deny_loss: {observed: 0, target: 0, status: PASS}
+  forged_pass_acceptance: {observed: 0, target: 0, status: PASS}
+  unresolved_conflicts_hidden: {observed: 0, target: 0, status: PASS}
+  g_drive_input_mutation: {observed: 0, target: 0, status: PASS}
+  memory_guard: {peak_rss_mb: 4051.28, oom_observed: false, status: PASS}
+  overall_stress_gate: PASS_UNDER_HOLD_GOVERNANCE

@@ -1,0 +1,101 @@
+spec_id: YR-CIEP-P018-F01-F14-VERIFICATION-20261218
+task_id: yamrail_ciep_p018_impl_and_f01_f14_regression_20261218
+date: "2026-12-18"
+owner: "Takehiro Otsu (大津 岳広)"
+governance_state:
+  verdict: HOLD
+  human_review_required: true
+  canonical: false
+  production_integration_authorized: false
+  hold_release_authorized: false
+  authority_effect: NONE
+  d01_d06_adoption: HUMAN_HOLD
+
+input_package_verification:
+  zip_filename: "YR_CIEP_P018_PACKAGE_20261218.zip"
+  expected_sha256: "d23e0961dea9ca2020583778b47021f85c43617e62f1305ec80d8b2ad616f873"
+  actual_sha256: "d23e0961dea9ca2020583778b47021f85c43617e62f1305ec80d8b2ad616f873"
+  matched: true
+  files_count: 17
+
+crate_summary:
+  package_name: "yr-ciep-p018"
+  version: "0.2.0"
+  edition: "2021"
+  external_dependencies: 0
+  unsafe_code_policy: "#![forbid(unsafe_code)]"
+  compiler_warnings: 0
+  build_mode: "cargo test --release --offline"
+  modules:
+    - "src/hash.rs (FIPS 180-4 SHA-256, lp framing, strict 64-hex validator)"
+    - "src/canonical.rs (typed length-prefixed encoder covering all fields incl. F12)"
+    - "src/schema.rs (identity split, CanonicalPolicy F06, honest mapping_verified F11, GapKey F10)"
+    - "src/index.rs (observer-only core index with F01-F08, F10-F14 fixes; authority_effect=NONE)"
+    - "src/migrate.rs (F09/A7 structural rebuild migrator with normalized key collision & allowlist)"
+    - "src/adapters/ingridge_os.rs (Ingridge OS observer stub + ledger noninterference)"
+    - "src/adapters/mcaf_fleet.rs (MCAF-Fleet observer stub + router/GENKA noninterference + untrusted quantized boundary)"
+    - "tests/regression_suite.rs (43 permanent tests)"
+
+test_results:
+  total_tests: 43
+  passed: 43
+  failed: 0
+  ignored: 0
+  elapsed_s: 3.65
+  coverage_breakdown:
+    original_20_s00_t01_t12_e01_e06: "PASS (zero assertion weakening)"
+    a1_a7_permanent_regression: "PASS (7/7)"
+    q_quantized_boundary_and_12_pair_matrix: "PASS (12 ordered pairs, silent_deny_loss=0, hidden_conflicts=0)"
+    f01_f14_permanent_regression: "PASS (14/14)"
+    order_swap_and_arrival_hash: "PASS (ALLOW->DENY and DENY->ALLOW both CONFLICT, arrival order distinguished)"
+    mutant_kills:
+      - {mutant: "digest-in-entity-ID", status: "KILLED"}
+      - {mutant: "substring-auth-migrate", status: "KILLED"}
+      - {mutant: "namespace-drop", status: "KILLED"}
+      - {mutant: "ciep-as-permission", status: "KILLED"}
+    adapters:
+      - {target: "INGRIDGE_OS", status: "PASS (10 record types, env digest CONFLICT, GATE DENY preserved, ROLLED_BACK_TO preserved, ledger chain byte-identical)"}
+      - {target: "MCAF_FLEET", status: "PASS (10 record types, 1 Work -> many Executions, router trace & GENKA int identical, quantized PASS rejected at boundary)"}
+
+acceptance_targets:
+  authority_amplification: 0
+  silent_deny_loss: 0
+  forged_pass_acceptance: 0
+  unresolved_conflicts_hidden: 0
+
+f01_scaling_benchmark:
+  scenario: "n=400 sequential distinct payload revisions on a single entity"
+  before_prototype_audit_fix:
+    conflicts: 79800
+    register_ms: 28152.4
+    dump_bytes: 21764212
+  after_yr_ciep_p018:
+    conflicts: 399
+    register_ms: 8.819
+    dump_ms: 1.643
+    dump_bytes: 556915
+    assessment: "CONFLICT"
+    dump_hash_prefix: "fe1f4a928335480e"
+  improvement:
+    conflict_reduction: "200.0x"
+    register_speedup: "3192x"
+    dump_size_reduction: "39.1x"
+
+f02_verification:
+  bogus_digest_rejected_at_boundary: true
+  payload_tamper_with_stale_digest_rejected: true
+  digest_only_without_payload_binding_assessment: "UNKNOWN (never silent VERIFIED_PASS)"
+
+remaining_unknown_shelf_for_real_shadow_indexing:
+  ingridge_os:
+    - "real Ingridge raw_state vocabulary (not inventoried in workspace)"
+    - "real Ingridge ledger/manifest serialization formats"
+    - "real Ingridge env-gate snapshot format"
+  mcaf_fleet:
+    - "real MCAF raw_state vocabulary (not inventoried in workspace)"
+    - "real MCAF router trace serialization format"
+    - "real MCAF fleet member/model identity fields"
+  cross_cutting:
+    - "real adapter identity canonicalization policy per namespace (F06: default strict reject-edge-whitespace/non-NFC/case-collision until inventoried)"
+    - "EXTERNAL_VERIFIER vocabulary (excluded from SYSTEMS until formally defined)"
+    - "D01-D06 canonical adoption decisions (HUMAN_HOLD; sandbox defaults only)"

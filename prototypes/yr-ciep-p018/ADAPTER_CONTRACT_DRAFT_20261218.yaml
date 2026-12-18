@@ -1,0 +1,129 @@
+spec_id: YR-CIEP-P018-ADAPTER-CONTRACT-DRAFT-20261218
+task_id: yamrail_ciep_p018_real_inventory_and_j_aisi_v120_audit_20261218
+date: "2026-12-18"
+owner: "Takehiro Otsu (大津 岳広)"
+governance_state:
+  verdict: HOLD
+  human_review_required: true
+  canonical: false
+  production_integration_authorized: false
+  hold_release_authorized: false
+  authority_effect: NONE
+  d01_d06_adoption: HUMAN_HOLD
+
+inventory_provenance:
+  ingridge_os_repo:
+    repo: "Yamrail/ingridge-gen-os"
+    local_snapshot_commit_sha: "eecfb8c76a4fd301cd23d2348a1b880869cf1fdb"
+    access_mode: "READ_ONLY"
+    source_mutation: 0
+  mcaf_fleet_repo:
+    repo: "Yamrail/mcaf-fleet-benchmark"
+    local_snapshot_commit_sha: "d83bfc102852e85c443909ad5e10567d36a4a548"
+    access_mode: "READ_ONLY"
+    source_mutation: 0
+
+ingridge_os_adapter_contract:
+  system_id: "INGRIDGE_OS"
+  verified_from_real_artifacts:
+    generation_lifecycle_events:
+      source_file: "src/generation.rs"
+      events: ["GEN_ACTIVATE", "GEN_BOOT_ALLOW", "GEN_BOOT_HOLD", "GEN_ROLLBACK", "GEN_EXEC_VERDICT"]
+      fields: ["generation_id", "previous_generation_id", "environment_manifest_sha256", "boot_eligible", "isolation_profile"]
+      isolation_profiles: ["linux_ns", "windows_acl_job"]
+    ledger_serialization:
+      source_files:
+        - "evidence/benchmark_r005_ledger.jsonl"
+        - "evidence/sentry_full_trace_r009_ledger.jsonl"
+      format: "UTF-8 JSONL (one JSON object per line)"
+      hash_chain_fields:
+        prev: "prev_sha256 (64-hex, genesis = 64 zeros)"
+        curr: "entry_sha256 (64-hex SHA-256)"
+      observed_outcome_fields: ["gate_ok (bool)", "pass (bool)", "routing_decision", "finish_reason"]
+    env_gate_snapshot_and_manifest:
+      source_files:
+        - "prototypes/yr-env-gate/sample/env_manifest.yaml"
+        - "prototypes/yr-env-gate/sample/runtime_snapshot.yaml"
+      manifest_format: "YAML (manifest_version=1.0.0, manifest_id, artifacts.{weights,tokenizer,inference_binary,prompt_template}.sha256)"
+      runtime_snapshot_format: "YAML (decode_profile.{temperature,top_p,top_k,seed,batch_size,prefix_cache,deterministic_kernel}, execution_device.{mode,device_name,driver_or_runtime_version})"
+      ciep_binding_rule: "SHA-256 of canonical env_manifest + runtime_snapshot binds into ENVIRONMENT revision_id; any digest change yields new revision_id + CONFLICT."
+    signing_authority_note:
+      source_file: "src/authority.rs"
+      primitive: "Ed25519 verifying keys (HMAC removed); CIEP remains observer-only (authority_effect=NONE)"
+  raw_state_mapping_table:
+    # Verified zero E04 collision across INGRIDGE_OS vocabulary
+    GEN_BOOT_ALLOW: "PASS"
+    GEN_BOOT_HOLD: "HOLD"
+    GEN_ROLLBACK: "HOLD"
+    ALLOW: "PASS"
+    DENY: "FAIL"
+    HOLD: "HOLD"
+    NOT_RUN: "NOT_RUN"
+    gate_ok_true: "PASS (only when paired with pass=true or non-fail verdict)"
+    gate_ok_false: "FAIL"
+    unmapped_raw_state: "UNKNOWN (mapping_verified=false, fail-closed)"
+  observed_identifier_spellings:
+    samples: ["sample-env-001", "mmlu_pro_11471", "openai/gpt-oss-120b", "linux_ns", "windows_acl_job"]
+    f06_compatibility: "100% compatible with strict ASCII/NFC/no-edge-whitespace policy"
+  still_unknown_shelf:
+    - "Production non-prototype yr-env-gate daemon verdict enum (current yr-env-gate lives under prototypes/)"
+    - "Live production OS supervisor raw_state vocabulary beyond src/generation.rs lifecycle events and gate_ok boolean"
+
+mcaf_fleet_adapter_contract:
+  system_id: "MCAF_FLEET"
+  verified_from_real_artifacts:
+    router_trace_format:
+      source_file: "ingridge-gen-os/crates/mcaf-router/tests/golden/router_step.jsonl (4,452 transitions)"
+      format: "UTF-8 JSONL with ctx.{state, task, seq, streak, breakers, hold, irreversible, ...} and code"
+      observed_states: ["ACCEPTED", "DISPATCHED", "GATED", "HOLD", "PROMOTE", "REPAIR"]
+      negative_test_sentinel: ["BOGUS"]
+      observed_reason_codes_count: 40
+      sample_reason_codes: ["BLOCKED_NO_RETRY", "BLINDING_HOLD_WITH_REASON", "BUILD_FAILED", "CLASSIFIER_ERROR", "CONFIRMATION_CAP_EXCEEDED", "HARNESS_FAULT"]
+    ablation_run_and_ledger_format:
+      source_files:
+        - "mcaf-fleet-benchmark/artifacts/ablation_runs/20261210T125138Z_dry-run/run_manifest.json"
+        - "mcaf-fleet-benchmark/artifacts/ablation_runs/20261210T125138Z_dry-run/ledger.jsonl"
+        - "mcaf-fleet-benchmark/artifacts/ablation_runs/20261210T125138Z_dry-run/trials/*/trial.json"
+      manifest_schema: "YR_ABLATION_RUN/1 (run_id, mode, model, expected_revision, provider_serving_revision_verifiable)"
+      ledger_hash_chain: "UTF-8 JSONL with prev (64 zeros genesis), sha256 (64-hex), record.{task, arm, model, expected_revision}"
+      observed_trial_stop_reasons: ["ACCEPTED", "ACCEPTED_TASK_FAILED", "BLOCKED_NO_RETRY", "PROVIDER_ERROR", "REPAIR_BUDGET_EXHAUSTED"]
+    genka_integer_cost_schema:
+      source_file: "ingridge-gen-os/crates/mcaf-router/tests/golden/genka.jsonl (1,000 cases)"
+      fields: ["host.fleet_remaining (u64)", "host.task_remaining (u64)", "reserved (u64)", "settle ([u64, hold_codes])", "pc ([bool, hold_code, ...])"]
+      observed_hold_codes: ["HOLD_GENKA_RATE_UNPINNED", "HOLD_GENKA_SETTLEMENT_OVERFLOW"]
+      ciep_binding_rule: "Indexed verbatim as COST evidence without recomputing or replacing integer micro-units."
+    fleet_member_and_model_identity:
+      observed_fields:
+        model: ["openai/gpt-oss-120b"]
+        expected_revision: ["40-hex git/HF commit SHA (e.g. b5c939de8f754692c1647ca79fbf85e8c1e70f8a)"]
+        arm: ["G0", "G1", "G2", "G3"]
+        task: ["BENCH1", "BENCH2", "BENCH2B", "BENCH3", "T-1"]
+  raw_state_mapping_table:
+    ACCEPTED: "PASS"
+    PASS: "PASS"
+    DISPATCHED: "HOLD"
+    GATED: "HOLD"
+    HOLD: "HOLD"
+    PROMOTE: "HOLD"
+    REPAIR: "HOLD"
+    ESCALATE: "HOLD"
+    FAIL: "FAIL"
+    ACCEPTED_TASK_FAILED: "FAIL"
+    BLOCKED_NO_RETRY: "FAIL"
+    PROVIDER_ERROR: "FAIL"
+    REPAIR_BUDGET_EXHAUSTED: "FAIL"
+    BOGUS: "UNKNOWN (mapping_verified=false, fail-closed)"
+    unmapped_raw_state: "UNKNOWN (mapping_verified=false, fail-closed)"
+  still_unknown_shelf:
+    - "Live third-party inference provider serving-revision cryptographic attestation (provider_serving_revision_verifiable=false in observed dry-run manifest)"
+    - "Production live /BanDog -> /Gate -> /Fleet daemon wire-envelope version outside golden JSONL test suites"
+
+cross_cutting_policy_draft:
+  f06_canonicalization_contract:
+    default_rule: "Reject empty, whitespace-only, leading/trailing whitespace, ASCII control chars, NFD combining marks, and case-variant collisions within (system, namespace, record_type)."
+    allowed_characters_observed: "ASCII [A-Za-z0-9._:/-]+"
+    per_namespace_overrides: "NONE required for observed Ingridge OS or MCAF-Fleet identifiers."
+  f11_external_verifier_decision:
+    status: "KEEP_EXPLICITLY_EXCLUDED"
+    rationale: "No real external verifier vocabulary exists in either repository (only internal attempt0_verify.json boolean overall_pass). Excluding EXTERNAL_VERIFIER from SYSTEMS prevents false promises."
+  d01_d06_status: "HUMAN_HOLD (no auto-promotion to canonical)"

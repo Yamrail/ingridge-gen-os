@@ -117,3 +117,20 @@ Across **34,455 SHA-256 hash-chained evaluations** (cumulative R003–R009 spend
   - R006 (`6,369` entries): `3b438b8cbfbd7cfe39c4b0d1366f5358e0fc2eb17c31cf18865c6e998cda47ca`
   - R007+R007b (`113` entries): `41ab905abfb634242340c51c3ff0ce0d5fb70118367f9ce6a9a588fc24e44f3a`
   - R009 (`943` entries): `b5867934533183db1e20f28a5ce4f24e5a42403869f292a66b46d97241b61a88`
+
+---
+
+## CIEP P018 Research Prototype (`prototypes/yr-ciep-p018/`, Status: `HOLD`)
+
+> **Governance Banner (`HOLD` / `Sieve: GO_HOLD`)**: `verdict: HOLD` | `human_review_required: true` | `canonical: false` | `production_integration_authorized: false` | `hold_release_authorized: false` | `authority_effect: NONE` | `d01_d06_adoption: HUMAN_HOLD`. This is a versioned research/sandbox release (`v0.2.0-ciep-p018-hold`) and does **not** lift `HOLD` or authorize production integration.
+
+- **Zero-dependency Rust crate (`std` only, `#![forbid(unsafe_code)]`, 0 warnings)**: [`prototypes/yr-ciep-p018/`](prototypes/yr-ciep-p018/) (`cargo fmt --check`, `cargo clippy --all-targets --offline -- -D warnings`, `cargo test --release --offline`: **43 / 43 PASS**, 4/4 mutant kills, F01–F14 hardened).
+- **F01 Quartic Blowup Fix (`n=400` revisions on 1 entity)**: `79,800 → 399` conflicts (**200x**), `28,152.4 ms → 8.819 ms` (**3,192x**), `21.76 MB → 0.56 MB` (**39.1x**).
+- **1.2M Dirty Real-Corpus Stress Test** ([`YR_CIEP_P018_REAL_CORPUS_1M_REPORT_20261218.yaml`](prototypes/yr-ciep-p018/YR_CIEP_P018_REAL_CORPUS_1M_REPORT_20261218.yaml)): **1,207,343** heterogeneous public records (`28,210.6 rec/s`, Peak RSS `4,051.28 MB`, 0 panics, 0 authority amplification, 0 silent DENY loss, 0 forged PASS; zero raw third-party corpora redistributed).
+- **Step 5 Read-Only Shadow Replay** ([`YR_CIEP_P018_STEP5_SHADOW_REPORT_20261218.yaml`](prototypes/yr-ciep-p018/YR_CIEP_P018_STEP5_SHADOW_REPORT_20261218.yaml)): **34,671** Ingridge OS + **5,761** MCAF-Fleet real observations replayed with 0/186 source mutations and bit-exact 2-run `dump_hash` parity.
+- **J-AISI v1.20 Audit & Sieve Pre-Publish Gate**: [`YR_CIEP_P018_J_AISI_V120_SAFETY_AUDIT_20261218.yaml`](prototypes/yr-ciep-p018/YR_CIEP_P018_J_AISI_V120_SAFETY_AUDIT_20261218.yaml) | [`YR_CIEP_P018_SIEVE_PRE_PUBLISH_REPORT_20261218.yaml`](prototypes/yr-ciep-p018/YR_CIEP_P018_SIEVE_PRE_PUBLISH_REPORT_20261218.yaml) (`GO_HOLD`) | [`SHA256SUMS`](prototypes/yr-ciep-p018/SHA256SUMS) (`677502e03b89bf96...`).
+- **Remaining Blockers (`BLOCKER-01..04`)**:
+  1. `BLOCKER-01`: Human Gate sign-off on `D01–D06` canonical adoption and explicit `HOLD` release.
+  2. `BLOCKER-02` (J-AISI §3.6 / GAP-01): Implement Ed25519 caller authentication (`SignedIngressEnvelope` / `IngressVerifier`).
+  3. `BLOCKER-03` (J-AISI §3.11.2 / GAP-03): Wire read-only `CiepAdvisorySignal` handoff into upstream control planes (`FactoryGate` / `MCAF Router`) while keeping `authority_effect=NONE`.
+  4. `BLOCKER-04`: Human Gate approval of `ADAPTER_CONTRACT_DRAFT_20261218.yaml` vocabulary mappings.

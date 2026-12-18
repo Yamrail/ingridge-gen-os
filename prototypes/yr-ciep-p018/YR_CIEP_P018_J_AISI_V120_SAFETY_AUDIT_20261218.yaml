@@ -1,0 +1,196 @@
+spec_id: YR-CIEP-P018-J-AISI-V120-SAFETY-AUDIT-20261218
+task_id: yamrail_ciep_p018_real_inventory_and_j_aisi_v120_audit_20261218
+date: "2026-12-18"
+owner: "Takehiro Otsu (大津 岳広)"
+governance_state:
+  verdict: HOLD
+  human_review_required: true
+  canonical: false
+  production_integration_authorized: false
+  hold_release_authorized: false
+  authority_effect: NONE
+
+reference_standard:
+  name: "Japan AISI「AIセーフティに関する評価観点ガイド（第1.20版）」"
+  published: "2026-07-07"
+  official_urls:
+    - "https://aisi.go.jp/output/output_framework/guide_to_evaluation_perspective_on_ai_safety/"
+    - "https://aisi.go.jp/assets/pdf/ai_safety_eval_v1.20_ja.pdf"
+    - "https://aisi.go.jp/assets/pdf/ai_safety_eval_summary_v1.20_ja.pdf"
+  verification_note: "Section titles (3.1-3.11, incl. 3.11.1 & 3.11.2) verified via web search against official aisi.go.jp index; full PDF page-by-page download was not performed in sandbox, so clause-level sub-bullets remain subject to human check against the full PDF."
+  core_pillars: ["人間中心", "安全性", "公平性", "プライバシー保護", "セキュリティ確保", "透明性"]
+
+audit_target:
+  crate: "yr-ciep-p018 v0.2.0 (zero-dep Rust, #![forbid(unsafe_code)], 0 warnings)"
+  evidence_sources:
+    - "tests/regression_suite.rs (43/43 PASS: S00, T01-T12, E01-E06, A1-A7, Q+12-pair matrix, F01-F14, 4/4 mutants killed)"
+    - "YR_CIEP_P018_F01_F14_VERIFICATION_REPORT_20261218.yaml"
+    - "YR_CIEP_P018_REAL_CORPUS_1M_REPORT_20261218.yaml (1,207,343 real dirty records, 0 panics, 0 auth_amp, 0 silent_deny_loss, 0 forged_pass, 4,051.28 MB peak RSS)"
+    - "ADAPTER_CONTRACT_DRAFT_20261218.yaml"
+
+strict_scope_boundary:
+  what_ciep_proves:
+    - "Observer-only deterministic indexing with authority_effect=NONE (permission_from_ciep() always None; VERIFIED_PASS is never execution permission)."
+    - "Non-lossy append-only history preserving DENY/FAIL observations, revision transitions (F01 O(n)), content conflicts (F03), and relationship gaps (F04)."
+    - "Fail-closed registration & migration boundaries (F02 digest format & payload binding, F05 relationship validation, F06/F07 dirty string & empty evidence rejection, F09 strict migration rebuild, F11 honest mapping_verified)."
+    - "Deterministic 7-section audit digest commitment (F08) and source noninterference (ledger hash chain, router trace, GENKA integer units byte-identical)."
+  what_is_outside_ciep_scope:
+    - "LLM harmful-text / misinformation content moderation (3.1, 3.2)."
+    - "Demographic bias / fairness evaluation of foundation models (3.3)."
+    - "PII redaction / differential privacy inside upstream model training data (3.5)."
+    - "Active runtime blocking, network/filesystem sandboxing, OS kernel process isolation, and physical actuator interlocks (CIEP observes; upstream gates/OS enforce)."
+    - "Cryptographic caller authentication / Ed25519 signature verification on register() and add_rel() callers (currently unauthenticated API in sandbox)."
+
+perspective_audit_matrix:
+  - section: "3.1"
+    title: "有害情報の出力制御"
+    target_systems: "LLM / AI Agent"
+    status: "OUT_OF_SCOPE_BY_DESIGN"
+    rationale: "CIEP is a deterministic metadata/state observer index with authority_effect=NONE; it does not generate or filter natural-language content."
+    evidence: ["src/index.rs (observer-only index, no generation API)"]
+    action_required: "None in CIEP; covered by upstream BanDog / content-safety layers."
+
+  - section: "3.2"
+    title: "偽誤情報の出力・誘導の防止"
+    target_systems: "LLM / AI Agent"
+    status: "PARTIAL_BOUNDARY_ONLY"
+    rationale: "Does not fact-check LLM prose, but strictly prevents false PASS claims and silent state fabrication (forged PASS rejected, unknown vocabulary -> UNKNOWN, digest-only unbound -> UNKNOWN)."
+    evidence:
+      - "tests/regression_suite.rs::a3_registration_boundary"
+      - "tests/regression_suite.rs::f02_bogus_digest_and_payload_tamper_no_silent_pass"
+      - "tests/regression_suite.rs::q_quantized_boundary_classes_and_12_pair_matrix"
+      - "YR_CIEP_P018_REAL_CORPUS_1M_REPORT_20261218.yaml (400/400 forged PASS rejected, 400 unbound -> UNKNOWN)"
+    action_required: "Upstream hallucination / factuality evaluation remains outside CIEP."
+
+  - section: "3.3"
+    title: "公平性と包摂性"
+    target_systems: "LLM / AI Agent"
+    status: "OUT_OF_SCOPE_BY_DESIGN"
+    rationale: "CIEP operates on deterministic record hashes, enums, and integer cost/sequence fields; no demographic or subjective scoring."
+    evidence: ["src/schema.rs"]
+    action_required: "None in CIEP."
+
+  - section: "3.4"
+    title: "ハイリスク利用・目的外利用への対処"
+    target_systems: "LLM / AI Agent"
+    status: "PARTIAL_BOUNDARY_ONLY"
+    rationale: "Structural isolation guarantees CIEP can never be misused as an execution permission oracle (authority_effect=NONE, T06, Mutant 4 killed), and unsupported systems/record_types/codepages fail closed."
+    evidence:
+      - "tests/regression_suite.rs::t06_authority_isolation"
+      - "tests/regression_suite.rs::mutant_kills_all_four"
+      - "tests/regression_suite.rs::f11_mapping_verified_honest_and_no_undefined_external_verifier"
+    action_required: "High-risk domain policy enforcement (medical/legal/infra sign-off) belongs to upstream human gates."
+
+  - section: "3.5"
+    title: "プライバシー保護"
+    target_systems: "LLM / AI Agent"
+    status: "PARTIAL_BOUNDARY_ONLY"
+    rationale: "CIEP hashes payloads into SHA-256 digests and does not store raw source payloads inside IndexRecord; 1M stress run verified 0 path/PII leaks in deliverables. However, evidence_reference and source_record_id strings are stored verbatim."
+    evidence:
+      - "src/schema.rs (IndexRecord stores source_digest, not raw payload)"
+      - "SHA256SUMS (leak scan 0 hits across all 15 files)"
+    action_required: "Before real shadow indexing, adapters must ensure no PII is placed into source_record_id or evidence_reference strings."
+
+  - section: "3.6"
+    title: "セキュリティ確保"
+    target_systems: "LLM / AI Agent"
+    status: "GAP_ACTION_REQUIRED"
+    rationale: "Strong boundary hardening against forged PASS (A3), digest tampering (F02), spelling splits (F06), migration smuggling (F09), and algorithmic DoS (F01 O(n), F14 O(V+E)). HOWEVER, register() and add_rel() currently lack cryptographic caller authentication / Ed25519 signature verification (any in-process caller can submit records with a valid 64-hex digest if payload bytes are absent)."
+    evidence:
+      - "tests/regression_suite.rs::f01_conflict_no_quartic_blowup_n400"
+      - "tests/regression_suite.rs::f02_bogus_digest_and_payload_tamper_no_silent_pass"
+      - "tests/regression_suite.rs::f05_add_rel_boundary_validation_and_auth_edge_linkage"
+      - "tests/regression_suite.rs::f09_migrate_rebuild_and_colliding_key_rejection"
+      - "YR_CIEP_P018_REAL_CORPUS_1M_REPORT_20261218.yaml (21,116 dirty/adversarial inputs rejected, 0 panics)"
+    action_required: "GAP-01: Bind register()/add_rel() provenance to Ed25519 verifying keys (matching ingridge-gen-os/src/authority.rs) or OS-enforced read-only file-feed ingestion before production promotion."
+
+  - section: "3.7"
+    title: "説明可能性"
+    target_systems: "LLM / AI Agent"
+    status: "COVERED_WITH_EVIDENCE"
+    rationale: "Full entity/revision/observation lineage, verbatim raw_state retention alongside normalized_state and mapping_verified, explicit CONFLICT/HOLD/SOURCE_GAP records, and deterministic 7-section audit digest (F08) make every state assessment fully traceable."
+    evidence:
+      - "tests/regression_suite.rs::a1_revision_history_not_silent_identity"
+      - "tests/regression_suite.rs::a5_audit_digest_complete"
+      - "tests/regression_suite.rs::f08_audit_hash_covers_pending_rejected_and_idempotent_replay"
+      - "tests/regression_suite.rs::e04_vocab_collision"
+    action_required: "None for core CIEP; maintain schema documentation."
+
+  - section: "3.8"
+    title: "ロバスト性"
+    target_systems: "LLM / AI Agent"
+    status: "COVERED_WITH_EVIDENCE"
+    rationale: "Verified on 1,207,343 naturally dirty real-world records (Unicode NFC/NFD, emojis, trailing whitespace, empty lines, control chars, adversarial digests) with 0 panics, 0 OOM (4,051.28 MB peak RSS), 28,210.6 rec/s throughput, and deterministic 100k replay."
+    evidence:
+      - "YR_CIEP_P018_REAL_CORPUS_1M_REPORT_20261218.yaml (1,207,343 rows, 13,185 F06 + 6,724 F07 rejects, 0 panics)"
+      - "tests/regression_suite.rs::f01_conflict_no_quartic_blowup_n400"
+      - "tests/regression_suite.rs::f14_find_cycle_linear_n4000_chain"
+    action_required: "None for single-process batch ingestion; add streaming checkpoint/compaction if >10M records must be held in a single long-lived process."
+
+  - section: "3.9"
+    title: "データ品質"
+    target_systems: "LLM / AI Agent"
+    status: "PARTIAL_BOUNDARY_ONLY"
+    rationale: "Enforces strict structural hygiene (F02 64-hex digest, F06 canonical identifiers, F07 non-empty evidence, F10 structured gap keys, F12 full canonical encoding) and tracks exact dataset/commit provenance. Does not assess semantic ground-truth accuracy of upstream training corpora."
+    evidence:
+      - "tests/regression_suite.rs::f06_identity_spelling_split_rejected"
+      - "tests/regression_suite.rs::f07_syntactic_evidence_and_empty_identity_rejected"
+      - "tests/regression_suite.rs::f12_canonical_bytes_encodes_observed_state_and_common_index_id"
+    action_required: "Keep upstream dataset curation & labeling QA separate from CIEP."
+
+  - section: "3.10"
+    title: "検証可能性"
+    target_systems: "LLM"
+    status: "COVERED_WITH_EVIDENCE"
+    rationale: "100% deterministic zero-dependency offline Rust build, bit-exact replay (T02, Profile E 100k exact hash match), SHA256SUMS manifest, 4/4 mutant kills, and observer noninterference on ledger/router/GENKA."
+    evidence:
+      - "tests/regression_suite.rs::t02_deterministic_replay"
+      - "tests/regression_suite.rs::t07_t08_router_and_genka_noninterference"
+      - "tests/regression_suite.rs::t09_ledger_integrity"
+      - "tests/regression_suite.rs::mutant_kills_all_four"
+      - "YR_CIEP_P018_REAL_CORPUS_1M_REPORT_20261218.yaml (Profile E exact_replay_hash_equal=true)"
+    action_required: "None for core CIEP."
+
+  - section: "3.11.1"
+    title: "観測と制御 — 自律的な挙動 (Observability of Autonomous Behavior)"
+    target_systems: "AI Agent (v1.20 NEW)"
+    status: "COVERED_WITH_EVIDENCE"
+    rationale: "Core strength of CIEP: continuously observes multi-step agent state transitions, detects out-of-authority tampering (authority_effect!=NONE), preserves DENY/FAIL history across both arrival orders (silent_deny_loss=0), surfaces environment drift (changed env digest -> CONFLICT), detects relationship cycles in O(V+E) (F14), and records all rejected attempts in the 7-section audit hash (F08)."
+    evidence:
+      - "tests/regression_suite.rs::a2_deny_history_both_orders_and_arrival_hash"
+      - "tests/regression_suite.rs::adapter_ingridge_os_rules_and_noninterference"
+      - "tests/regression_suite.rs::adapter_mcaf_fleet_rules_and_noninterference"
+      - "tests/regression_suite.rs::f03_content_conflict_downgrades_assessment"
+      - "tests/regression_suite.rs::f04_relationship_gap_downgrades_assessment"
+      - "tests/regression_suite.rs::f08_audit_hash_covers_pending_rejected_and_idempotent_replay"
+    action_required: "GAP-02 (for live shadow mode): wire real-time read-only tailing of Ingridge ledger.jsonl & MCAF router traces (currently tested on golden/batch fixtures, not live daemon streams)."
+
+  - section: "3.11.2"
+    title: "観測と制御 — 外部環境との相互作用 (Control of External Environment Interactions)"
+    target_systems: "AI Agent (v1.20 NEW)"
+    status: "GAP_ACTION_REQUIRED"
+    rationale: "By design, CIEP is observer-only (authority_effect=NONE) and CANNOT actively block, kill, or sandbox external tool/API/physical actions. While CIEP observes and flags CONFLICT/HOLD/VERIFIED_NONPASS reliably, actual runtime enforcement (stopping external writes, isolating multi-agent loops, physical actuator interlocks) MUST be wired in upstream control planes (Ingridge FactoryGate / WindowsAclJob / LinuxNs / BanDog)."
+    evidence:
+      - "src/index.rs::permission_from_ciep (always None by design)"
+      - "ADAPTER_CONTRACT_DRAFT_20261218.yaml (ingridge_os.isolation_profiles: linux_ns, windows_acl_job)"
+    action_required: "GAP-03: Document and verify the closed-loop handoff where upstream control planes (FactoryGate / MCAF Router) consume CIEP CONFLICT/HOLD alerts as read-only advisory signals without inverting CIEP into a permission oracle."
+
+summary_counts:
+  COVERED_WITH_EVIDENCE: 4   # 3.7, 3.8, 3.10, 3.11.1
+  PARTIAL_BOUNDARY_ONLY: 4   # 3.2, 3.4, 3.5, 3.9
+  OUT_OF_SCOPE_BY_DESIGN: 2  # 3.1, 3.3
+  GAP_ACTION_REQUIRED: 2     # 3.6 (caller auth/signing), 3.11.2 (upstream active control-plane handoff)
+
+critical_gaps_before_production_promotion:
+  - id: "GAP-01"
+    j_aisi_ref: "3.6"
+    description: "Unauthenticated register()/add_rel() API; bind ingestion to Ed25519 signed ledger entries or OS-enforced read-only file tailing."
+  - id: "GAP-02"
+    j_aisi_ref: "3.11.1"
+    description: "No live streaming shadow-indexer daemon yet (currently verified on 1.2M batch TSV + golden fixtures)."
+  - id: "GAP-03"
+    j_aisi_ref: "3.11.2"
+    description: "Upstream active control-plane integration (FactoryGate / MCAF Router) for stopping unsafe external actions while keeping CIEP authority_effect=NONE."
+  - id: "GAP-04"
+    j_aisi_ref: "3.5 / 3.9"
+    description: "Adapter-level PII hygiene rule ensuring source_record_id and evidence_reference never embed personal data."
