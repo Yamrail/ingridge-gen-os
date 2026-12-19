@@ -57,17 +57,41 @@ struct Stats {
     p999: f64,
     p9999: f64,
     max: f64,
+    nonfinite_count: usize,
+    measurement_valid: bool,
 }
 
-fn compute_stats(samples_us: &mut Vec<f64>) -> Stats {
-    if samples_us.is_empty() {
-        return Stats { p50: 0.0, p95: 0.0, p99: 0.0, p999: 0.0, p9999: 0.0, max: 0.0 };
+fn compute_stats(samples_us: &mut [f64]) -> Stats {
+    // X05: Pre-sort finite check; never rely solely on total_cmp or panic on partial_cmp.
+    let mut nonfinite_count = 0usize;
+    let mut finite: Vec<f64> = Vec::with_capacity(samples_us.len());
+    for &v in samples_us.iter() {
+        if v.is_finite() {
+            finite.push(v);
+        } else {
+            nonfinite_count += 1;
+        }
     }
-    let n = samples_us.len();
-    samples_us.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    if finite.is_empty() {
+        return Stats {
+            p50: 0.0,
+            p95: 0.0,
+            p99: 0.0,
+            p999: 0.0,
+            p9999: 0.0,
+            max: 0.0,
+            nonfinite_count,
+            measurement_valid: false,
+        };
+    }
+    finite.sort_by(f64::total_cmp);
+    // Post-sort finiteness invariant check
+    let post_finite_ok = finite.first().is_some_and(|v| v.is_finite())
+        && finite.last().is_some_and(|v| v.is_finite());
+    let n = finite.len();
     let at = |q: f64| -> f64 {
         let idx = ((n as f64 - 1.0) * q).round() as usize;
-        samples_us[idx.min(n - 1)]
+        finite[idx.min(n - 1)]
     };
     Stats {
         p50: at(0.50),
@@ -75,7 +99,9 @@ fn compute_stats(samples_us: &mut Vec<f64>) -> Stats {
         p99: at(0.99),
         p999: at(0.999),
         p9999: at(0.9999),
-        max: samples_us[n - 1],
+        max: finite[n - 1],
+        nonfinite_count,
+        measurement_valid: nonfinite_count == 0 && post_finite_ok,
     }
 }
 
@@ -228,13 +254,13 @@ fn build_r001_hydrograph(kind: &str) -> Vec<(f64, NewRec, f64)> {
     match kind {
         "STEP" => {
             for i in 0..12_000 {
-                t_us += if i < 2000 || i >= 10000 { 100.0 } else { 12.5 };
+                t_us += if !(2000..10000).contains(&i) { 100.0 } else { 12.5 };
                 out.push((t_us, make_rec(i % 20, i, i as u64, "PASS"), 40.0));
             }
         }
         "IMPULSE" => {
             for i in 0..6_000 {
-                t_us += if i >= 1000 && i < 5000 { 5.0 } else { 100.0 };
+                t_us += if (1000..5000).contains(&i) { 5.0 } else { 100.0 };
                 out.push((t_us, make_rec(i % 10, i, i as u64, "PASS"), 40.0));
             }
         }
@@ -248,13 +274,13 @@ fn build_r001_hydrograph(kind: &str) -> Vec<(f64, NewRec, f64)> {
         "MULTI_PEAK" => {
             for i in 0..15_000 {
                 let phase = i % 5000;
-                t_us += if phase >= 1000 && phase < 3500 { 15.0 } else { 90.0 };
+                t_us += if (1000..3500).contains(&phase) { 15.0 } else { 90.0 };
                 out.push((t_us, make_rec(i % 25, i, i as u64, "PASS"), 40.0));
             }
         }
         "RETRY_FEEDBACK" => {
             for i in 0..10_000 {
-                let is_retry = i >= 2000 && i < 7000;
+                let is_retry = (2000..7000).contains(&i);
                 t_us += if is_retry { 10.0 } else { 80.0 };
                 let ent = if is_retry && (i % 3 == 0) { 0 } else { i % 100 };
                 out.push((t_us, make_rec(ent, i, i as u64, "PASS"), 40.0));
@@ -383,7 +409,7 @@ fn main() {
         let mut t = 0.0f64;
         for i in 0..10_000usize {
             t += 60.0;
-            let down = if i >= 2000 && i < 7000 { 100_000.0 } else { 40.0 };
+            let down = if (2000..7000).contains(&i) { 100_000.0 } else { 40.0 };
             arr.push((t, make_rec(i % 50, i, i as u64, "PASS"), down));
         }
         let r = run_queue_sim(&arr, 512, 25_000.0, true);
@@ -470,6 +496,7 @@ fn main() {
         drop(pressure);
 
         let st = compute_stats(&mut samples);
+        assert!(st.measurement_valid && st.nonfinite_count == 0, "X05 contaminated measurement");
         writeln!(
             frac_csv,
             "F04_RESOURCE_FRACTURE,{}T_CPU_512MB_MEM_12K_ADV,FRACTURE_BOUNDARY,12000,12000,0,0,{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},0,0,0.000,true,{}",
@@ -485,4 +512,25 @@ fn main() {
     surf_csv.flush().unwrap();
     frac_csv.flush().unwrap();
     println!("ALL R002 SURF-01-FIX & FRACTURE TESTS COMPLETE -> {}", out_dir.display());
+}
+
+#[cfg(test)]
+mod x05_tests {
+    use super::*;
+    #[test]
+    fn x05_nonfinite_samples_invalidate_measurement() {
+        let mut s = vec![10.0, f64::NAN, 20.0, f64::INFINITY, f64::NEG_INFINITY, 30.0];
+        let st = compute_stats(&mut s);
+        assert_eq!(st.nonfinite_count, 3);
+        assert!(!st.measurement_valid);
+        assert!(st.p50.is_finite() && st.max.is_finite());
+    }
+    #[test]
+    fn x05_finite_samples_valid() {
+        let mut s = vec![30.0, 10.0, 20.0];
+        let st = compute_stats(&mut s);
+        assert_eq!(st.nonfinite_count, 0);
+        assert!(st.measurement_valid);
+        assert_eq!(st.p50, 20.0);
+    }
 }

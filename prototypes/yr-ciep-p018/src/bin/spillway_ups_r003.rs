@@ -73,17 +73,39 @@ struct Stats {
     p999: f64,
     p9999: f64,
     max: f64,
+    nonfinite_count: usize,
+    measurement_valid: bool,
 }
 
-fn compute_stats(samples_us: &mut Vec<f64>) -> Stats {
-    if samples_us.is_empty() {
-        return Stats { p50: 0.0, p95: 0.0, p99: 0.0, p999: 0.0, p9999: 0.0, max: 0.0 };
+fn compute_stats(samples_us: &mut [f64]) -> Stats {
+    let mut nonfinite_count = 0usize;
+    let mut finite: Vec<f64> = Vec::with_capacity(samples_us.len());
+    for &v in samples_us.iter() {
+        if v.is_finite() {
+            finite.push(v);
+        } else {
+            nonfinite_count += 1;
+        }
     }
-    let n = samples_us.len();
-    samples_us.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    if finite.is_empty() {
+        return Stats {
+            p50: 0.0,
+            p95: 0.0,
+            p99: 0.0,
+            p999: 0.0,
+            p9999: 0.0,
+            max: 0.0,
+            nonfinite_count,
+            measurement_valid: false,
+        };
+    }
+    finite.sort_by(f64::total_cmp);
+    let post_finite_ok = finite.first().is_some_and(|v| v.is_finite())
+        && finite.last().is_some_and(|v| v.is_finite());
+    let n = finite.len();
     let at = |q: f64| -> f64 {
         let idx = ((n as f64 - 1.0) * q).round() as usize;
-        samples_us[idx.min(n - 1)]
+        finite[idx.min(n - 1)]
     };
     Stats {
         p50: at(0.50),
@@ -91,7 +113,9 @@ fn compute_stats(samples_us: &mut Vec<f64>) -> Stats {
         p99: at(0.99),
         p999: at(0.999),
         p9999: at(0.9999),
-        max: samples_us[n - 1],
+        max: finite[n - 1],
+        nonfinite_count,
+        measurement_valid: nonfinite_count == 0 && post_finite_ok,
     }
 }
 
@@ -365,10 +389,7 @@ struct CompactRec {
 }
 
 fn bench_stage1_100k_gate(bg_threads: usize, rounds: usize) -> Stats {
-    let mut table = [0u64; 256];
-    for i in 0..256 {
-        table[i] = 0x3FFu64;
-    }
+    let table = [0x3FFu64; 256];
     let mut recs = Vec::with_capacity(100_000);
     for i in 0..100_000u64 {
         let m = if i % 10 == 0 { 0x3EF } else { 0x3FF };
@@ -411,7 +432,9 @@ fn bench_stage1_100k_gate(bg_threads: usize, rounds: usize) -> Stats {
 
     stop.store(true, Ordering::Relaxed);
     for w in workers { let _ = w.join(); }
-    compute_stats(&mut samples_us)
+    let st = compute_stats(&mut samples_us);
+    assert!(st.measurement_valid && st.nonfinite_count == 0, "X05 contaminated measurement");
+    st
 }
 
 fn main() {
@@ -597,4 +620,16 @@ fn main() {
     metrics_csv.flush().unwrap();
     trace_csv.flush().unwrap();
     println!("ALL R003 UPS & COLD-START BRIDGE EXPERIMENTS COMPLETE.");
+}
+
+#[cfg(test)]
+mod x05_tests {
+    use super::*;
+    #[test]
+    fn x05_nonfinite_samples_invalidate_measurement() {
+        let mut s = vec![1.0, f64::NAN, 2.0, f64::INFINITY];
+        let st = compute_stats(&mut s);
+        assert_eq!(st.nonfinite_count, 2);
+        assert!(!st.measurement_valid);
+    }
 }
