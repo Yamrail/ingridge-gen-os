@@ -191,7 +191,9 @@ impl Parser<'_> {
                     self.i += 1;
                     self.ws();
                     let v = self.value(depth + 1)?;
-                    items.retain(|(ek, _)| ek != &k);
+                    if items.iter().any(|(ek, _)| ek == &k) {
+                        return Err(format!("duplicate object key `{}`", k));
+                    }
                     items.push((k, v));
                     self.ws();
                     match self.peek() {
@@ -236,7 +238,11 @@ impl Parser<'_> {
         }
         let s: String = self.c[start..self.i].iter().collect();
         if is_float {
-            s.parse::<f64>().map(Value::Float).map_err(|e| e.to_string())
+            let v = s.parse::<f64>().map_err(|e| e.to_string())?;
+            if !v.is_finite() {
+                return Err(format!("non-finite float `{}`", s));
+            }
+            Ok(Value::Float(v))
         } else {
             s.parse::<i128>().map(Value::Int).map_err(|e| e.to_string())
         }
@@ -296,5 +302,25 @@ impl Parser<'_> {
                 c => out.push(c),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod r011_p3_01_mcaf_regression_tests {
+    use super::*;
+
+    #[test]
+    fn r011_p6_04_rejects_duplicate_json_key_and_non_finite_float() {
+        let err = parse_json(r#"{"role":"user","role":"admin"}"#).expect_err("duplicate key must fail closed");
+        assert!(err.contains("duplicate object key"), "unexpected err: {}", err);
+
+        let err_inf = parse_json(r#"{"x":1e400}"#).expect_err("overflow float must fail closed");
+        assert!(err_inf.contains("non-finite float"), "unexpected err: {}", err_inf);
+    }
+
+    #[test]
+    fn r011_positive_control_benign_multilingual_json_accepts() {
+        let v = parse_json(r#"{"title":"構造設計ログ","status":"OK","count":42}"#).expect("valid JSON");
+        assert_eq!(v.get("title").and_then(Value::as_str), Some("構造設計ログ"));
     }
 }

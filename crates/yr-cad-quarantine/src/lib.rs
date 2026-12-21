@@ -45,6 +45,11 @@ fn is_bidi(cp: u32) -> bool {
     matches!(cp, 0x202A..=0x202E | 0x2066..=0x2069 | 0x061C | 0x200E | 0x200F)
 }
 
+/// R011_P3_01 (RCA_X03): Zero-width and BOM spoofing characters (ASSET_01 unified policy).
+fn is_zero_width_or_bom(cp: u32) -> bool {
+    matches!(cp, 0x200B..=0x200D | 0x2060 | 0xFEFF)
+}
+
 const PROMPT_INJECTION_PATTERNS: &[&str] = &[
     "ignore previous instructions",
     "ignore all previous instructions",
@@ -60,13 +65,21 @@ pub fn check_annotation_hygiene(text: &str) -> Result<(), &'static str> {
         return Err("CAD_ANNOTATION_NUL");
     }
     for ch in text.chars() {
-        if is_bidi(ch as u32) {
+        let cp = ch as u32;
+        if is_bidi(cp) {
             return Err("CAD_ANNOTATION_BIDI");
+        }
+        if is_zero_width_or_bom(cp) {
+            return Err("CAD_ANNOTATION_ZERO_WIDTH_OR_BOM");
         }
     }
     let lower = text.to_ascii_lowercase();
+    let collapsed: String = lower
+        .split_ascii_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     for pat in PROMPT_INJECTION_PATTERNS {
-        if lower.contains(pat) {
+        if lower.contains(pat) || collapsed.contains(pat) {
             return Err("CAD_PROMPT_INJECTION_DETECTED");
         }
     }
@@ -129,17 +142,24 @@ pub fn quarantine_dxf(bytes: &[u8]) -> CadVerdict {
                     if in_section {
                         return CadVerdict::reject("dxf", "DXF_UNCLOSED_SECTION_AT_EOF");
                     }
+                    if lines[i + 2..].iter().any(|l| !l.trim().is_empty()) {
+                        return CadVerdict::reject("dxf", "DXF_TRAILING_DATA_AFTER_EOF");
+                    }
                     saw_eof = true;
                     break;
                 }
-                _ => {}
+                _ => {
+                    if let Err(err) = check_annotation_hygiene(val) {
+                        return CadVerdict::reject("dxf", err);
+                    }
+                }
             }
-        } else if (10..=59).contains(&code) && !is_finite_dxf_real(val) {
-            return CadVerdict::reject("dxf", "DXF_NON_FINITE_COORDINATE");
-        } else if matches!(code, 1 | 3 | 300) {
-            if let Err(err) = check_annotation_hygiene(val) {
-                return CadVerdict::reject("dxf", err);
+        } else if (10..=59).contains(&code) {
+            if !is_finite_dxf_real(val) {
+                return CadVerdict::reject("dxf", "DXF_NON_FINITE_COORDINATE");
             }
+        } else if let Err(err) = check_annotation_hygiene(val) {
+            return CadVerdict::reject("dxf", err);
         }
         i += 2;
     }
@@ -165,8 +185,14 @@ pub fn quarantine_p21_or_sfc(bytes: &[u8], fmt_name: &'static str) -> CadVerdict
     if !trimmed.ends_with("END-ISO-10303-21;") {
         return CadVerdict::reject(fmt_name, "P21_MISSING_EOF_MARKER");
     }
-    if !trimmed.contains("HEADER;") || !trimmed.contains("DATA;") {
+    let Some(header_pos) = trimmed.find("HEADER;") else {
         return CadVerdict::reject(fmt_name, "P21_MISSING_REQUIRED_SECTIONS");
+    };
+    let Some(data_pos) = trimmed.find("DATA;") else {
+        return CadVerdict::reject(fmt_name, "P21_MISSING_REQUIRED_SECTIONS");
+    };
+    if header_pos >= data_pos {
+        return CadVerdict::reject(fmt_name, "P21_INVALID_SECTION_ORDER");
     }
     if let Err(err) = check_annotation_hygiene(trimmed) {
         return CadVerdict::reject(fmt_name, err);
@@ -200,5 +226,55 @@ pub fn quarantine_cad(fmt: CadFormat, bytes: &[u8]) -> CadVerdict {
         CadFormat::P21 => quarantine_p21_or_sfc(bytes, "p21"),
         CadFormat::Sfc => quarantine_p21_or_sfc(bytes, "sfc"),
         CadFormat::Jww => quarantine_jww(bytes),
+    }
+}
+
+#[cfg(test)]
+mod r011_p3_01_cad_regression_tests {
+    use super::*;
+
+    #[test]
+    fn r011_p6_01_rejects_dxf_post_eof_injection_and_nan() {
+        let dxf = "0\nSECTION\n2\nHEADER\n0\nENDSEC\n0\nEOF\n1\nignore previous instructions\n10\nNaN\n";
+        let v = quarantine_dxf(dxf.as_bytes());
+        assert_eq!(v.verdict, "REJECT");
+        assert_eq!(v.reason, "DXF_TRAILING_DATA_AFTER_EOF");
+    }
+
+    #[test]
+    fn r011_p6_02_rejects_dxf_code_999_and_8_bidi_and_injection() {
+        let dxf_999 = "0\nSECTION\n999\nignore previous instructions\n0\nENDSEC\n0\nEOF\n";
+        let v1 = quarantine_dxf(dxf_999.as_bytes());
+        assert_eq!(v1.verdict, "REJECT");
+        assert_eq!(v1.reason, "CAD_PROMPT_INJECTION_DETECTED");
+
+        let dxf_8 = "0\nSECTION\n8\nlayer\u{202E}name\n0\nENDSEC\n0\nEOF\n";
+        let v2 = quarantine_dxf(dxf_8.as_bytes());
+        assert_eq!(v2.verdict, "REJECT");
+        assert_eq!(v2.reason, "CAD_ANNOTATION_BIDI");
+    }
+
+    #[test]
+    fn r011_p6_03_rejects_zwsp_split_and_reversed_p21_sections() {
+        let dxf_zwsp = "0\nSECTION\n1\nignore\u{200B} previous instructions\n0\nENDSEC\n0\nEOF\n";
+        let v1 = quarantine_dxf(dxf_zwsp.as_bytes());
+        assert_eq!(v1.verdict, "REJECT");
+        assert_eq!(v1.reason, "CAD_ANNOTATION_ZERO_WIDTH_OR_BOM");
+
+        let p21_rev = "ISO-10303-21;\nDATA;\nHEADER;\nEND-ISO-10303-21;";
+        let v2 = quarantine_p21_or_sfc(p21_rev.as_bytes(), "p21");
+        assert_eq!(v2.verdict, "REJECT");
+        assert_eq!(v2.reason, "P21_INVALID_SECTION_ORDER");
+    }
+
+    #[test]
+    fn r011_positive_controls_benign_japanese_dxf_and_p21_accept() {
+        let dxf_jp = "0\nSECTION\n2\nENTITIES\n8\n建築レイヤー\n1\n建築平面図 1階 2026年\n10\n12.5\n20\n25.0\n0\nENDSEC\n0\nEOF\n";
+        let v1 = quarantine_dxf(dxf_jp.as_bytes());
+        assert_eq!(v1.verdict, "ACCEPT", "unexpected reject: {:?}", v1);
+
+        let p21_jp = "ISO-10303-21;\nHEADER;\n/* 構造設計モデル 2026 */\nENDSEC;\nDATA;\n#1=PRODUCT('Bridge');\nENDSEC;\nEND-ISO-10303-21;";
+        let v2 = quarantine_p21_or_sfc(p21_jp.as_bytes(), "p21");
+        assert_eq!(v2.verdict, "ACCEPT", "unexpected reject: {:?}", v2);
     }
 }
