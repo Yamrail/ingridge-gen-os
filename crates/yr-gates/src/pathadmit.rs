@@ -26,10 +26,21 @@ pub fn component_aliasing(c: &str) -> bool {
     b.windows(2).any(|w| w[0] == b'~' && w[1].is_ascii_digit())
 }
 
+/// R011_P3_01 (RCA_X03): Universal invisible/spoofing Unicode characters (BiDi, ZWSP, WJ, BOM).
+fn is_unicode_spoof(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x061C | 0x200B..=0x200F | 0x202A..=0x202E | 0x2060 | 0x2066..=0x2069 | 0xFEFF
+    )
+}
+
 /// Lexical check of a relative POSIX-style name. Returns its components.
 pub fn checked_relative(name: &str) -> Result<Vec<&str>, Verdict> {
     if name.is_empty() || name.contains('\\') || name.contains(':') || name.chars().any(char::is_control) {
         return Err(Verdict::deny("HOLD_PATH_SYNTAX"));
+    }
+    if name.chars().any(is_unicode_spoof) {
+        return Err(Verdict::deny("HOLD_PATH_UNICODE_SPOOF"));
     }
     let parts: Vec<&str> = name.split('/').collect();
     if parts.iter().any(|p| p.is_empty() || *p == "." || *p == "..") {
@@ -137,4 +148,25 @@ pub fn safe_read(root: &Path, relative: &str, max_bytes: u64) -> Result<Vec<u8>,
         return Err(Verdict::deny("HOLD_FILE_CHANGED_OR_LIMIT"));
     }
     Ok(buf)
+}
+
+#[cfg(test)]
+mod r011_p3_01_pathadmit_regression_tests {
+    use super::*;
+
+    #[test]
+    fn r011_p6_05_rejects_bidi_rlo_and_zwsp_preserves_japanese_path() {
+        let e1 = checked_relative("docs/report\u{202E}fdp.exe").expect_err("BiDi RLO must be denied");
+        assert_eq!(e1.code, "HOLD_PATH_UNICODE_SPOOF");
+
+        let e2 = checked_relative("docs/file\u{200B}.dxf").expect_err("ZWSP must be denied");
+        assert_eq!(e2.code, "HOLD_PATH_UNICODE_SPOOF");
+
+        let e3 = checked_relative("\u{FEFF}docs/spec.dxf").expect_err("BOM must be denied");
+        assert_eq!(e3.code, "HOLD_PATH_UNICODE_SPOOF");
+
+        // Positive control: benign Japanese relative path must pass
+        let ok = checked_relative("図面/仕様書_v1.dxf").expect("benign Japanese path must pass");
+        assert_eq!(ok, vec!["図面", "仕様書_v1.dxf"]);
+    }
 }
