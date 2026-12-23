@@ -110,6 +110,8 @@ fn main() -> ExitCode {
             let cfg = SupervisorConfig {
                 root_dir: PathBuf::from(root),
                 env_gate_bin: PathBuf::from(env_gate),
+                kern_gate_bin: None,
+                kern_envelope_path: None,
                 ledger_path: PathBuf::from(ledger),
                 sandbox_base_dir: PathBuf::from(sandbox),
                 worker_program: PathBuf::from(worker),

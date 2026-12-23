@@ -13,12 +13,44 @@ use std::process::Command;
 pub struct SupervisorConfig {
     pub root_dir: PathBuf,
     pub env_gate_bin: PathBuf,
+    pub kern_gate_bin: Option<PathBuf>,
+    pub kern_envelope_path: Option<PathBuf>,
     pub ledger_path: PathBuf,
     pub sandbox_base_dir: PathBuf,
     pub worker_program: PathBuf,
     pub worker_args: Vec<String>,
     pub probe_config: HostProbeConfig,
     pub memory_limit_bytes: usize,
+}
+
+/// Step-2 Live Enforcement Gate (CE-06): invokes yr_kern_gate out-of-process and fails closed
+/// on any non-zero exit, parse failure, or workload_start_authorized != true.
+pub fn enforce_step2_kern_gate(kern_gate_bin: &Path, envelope_json: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(kern_gate_bin)
+        .arg("--evaluate")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("STEP2_KERN_GATE_SPAWN_FAILED: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(envelope_json.as_bytes());
+    }
+    let out = child
+        .wait_with_output()
+        .map_err(|e| format!("STEP2_KERN_GATE_WAIT_FAILED: {e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    let authorized = extract_json_bool(&stdout, "workload_start_authorized").unwrap_or(false);
+    let decision = extract_json_str(&stdout, "decision").unwrap_or_else(|| "DENY_FAIL_CLOSED".to_string());
+    if !out.status.success() || !authorized || decision != "ALLOW" {
+        return Err(format!(
+            "STEP2_KERN_GATE_DENY(exit={:?}, decision={decision}, authorized={authorized})",
+            out.status.code()
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone)]
@@ -443,6 +475,46 @@ pub fn supervised_boot(cfg: &SupervisorConfig) -> Result<BootOutcome, String> {
             iso_profile,
             &format!("STEP4_ORACLE_FAILED: {err}"),
         );
+    }
+
+    // Step 4b (CE-06): Step-2 Live OS<->Kern 5-Predicate Readiness Gate (fail-closed before worker spawn).
+    if let Some(ref kg_bin) = cfg.kern_gate_bin {
+        let env_path = match cfg.kern_envelope_path.as_ref() {
+            Some(p) => p,
+            None => {
+                return trigger_hold_and_rollback(
+                    cfg,
+                    &gen_id,
+                    prev_gen.as_deref(),
+                    &env_sha,
+                    iso_profile,
+                    "STEP4B_KERN_ENVELOPE_MISSING_FAIL_CLOSED",
+                );
+            }
+        };
+        let env_json = match fs::read_to_string(env_path) {
+            Ok(s) => s,
+            Err(e) => {
+                return trigger_hold_and_rollback(
+                    cfg,
+                    &gen_id,
+                    prev_gen.as_deref(),
+                    &env_sha,
+                    iso_profile,
+                    &format!("STEP4B_KERN_ENVELOPE_UNREADABLE: {e}"),
+                );
+            }
+        };
+        if let Err(err) = enforce_step2_kern_gate(kg_bin, &env_json) {
+            return trigger_hold_and_rollback(
+                cfg,
+                &gen_id,
+                prev_gen.as_deref(),
+                &env_sha,
+                iso_profile,
+                &err,
+            );
+        }
     }
 
     // Record GEN_BOOT_ALLOW (boot_eligible=true).
