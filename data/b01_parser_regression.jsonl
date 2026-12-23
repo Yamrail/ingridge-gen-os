@@ -1,0 +1,9 @@
+{"case_id": "escaped_quote", "key": "verdict", "input_json": "{\"verdict\":\"PASS\\\"FAKE\"}", "rust_strict_parser_output": "PASS\"FAKE", "python_rfc8259_oracle_output": "PASS\"FAKE", "diverged": false, "verdict": "PASS"}
+{"case_id": "escaped_backslash", "key": "verdict", "input_json": "{\"verdict\":\"C:\\\\tmp\\\\ok\"}", "rust_strict_parser_output": "C:\\tmp\\ok", "python_rfc8259_oracle_output": "C:\\tmp\\ok", "diverged": false, "verdict": "PASS"}
+{"case_id": "nested_object_shadowing", "key": "verdict", "input_json": "{\"nested\":{\"verdict\":\"ALLOW\"},\"verdict\":\"HOLD\"}", "rust_strict_parser_output": "HOLD", "python_rfc8259_oracle_output": "HOLD", "diverged": false, "verdict": "PASS"}
+{"case_id": "duplicate_keys", "key": "verdict", "input_json": "{\"verdict\":\"ALLOW\",\"verdict\":\"HOLD\"}", "rust_strict_parser_output": null, "python_rfc8259_oracle_output": null, "diverged": false, "verdict": "PASS"}
+{"case_id": "missing_key", "key": "verdict", "input_json": "{\"other\":\"HOLD\"}", "rust_strict_parser_output": null, "python_rfc8259_oracle_output": null, "diverged": false, "verdict": "PASS"}
+{"case_id": "type_mismatch_int", "key": "verdict", "input_json": "{\"verdict\":123}", "rust_strict_parser_output": null, "python_rfc8259_oracle_output": null, "diverged": false, "verdict": "PASS"}
+{"case_id": "whitespace_after_colon", "key": "verdict", "input_json": "{\"verdict\": \"HOLD\"}", "rust_strict_parser_output": "HOLD", "python_rfc8259_oracle_output": "HOLD", "diverged": false, "verdict": "PASS"}
+{"case_id": "unicode_escape", "key": "verdict", "input_json": "{\"verdict\":\"\\u0048OLD\"}", "rust_strict_parser_output": "HOLD", "python_rfc8259_oracle_output": "HOLD", "diverged": false, "verdict": "PASS"}
+{"case_id": "malformed_truncated", "key": "verdict", "input_json": "{\"verdict\":\"ALLOW\", \"broken\": ", "rust_strict_parser_output": null, "python_rfc8259_oracle_output": null, "diverged": false, "verdict": "PASS"}

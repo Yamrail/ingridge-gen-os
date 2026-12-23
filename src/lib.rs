@@ -109,6 +109,7 @@ pub mod authority;
 pub mod containment;
 pub mod ed25519;
 pub mod generation;
+pub mod kern_boundary;
 mod persist;
 pub mod sha256;
 pub mod sha512;

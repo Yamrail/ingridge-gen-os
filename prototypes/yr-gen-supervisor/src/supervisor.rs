@@ -32,25 +32,281 @@ pub struct BootOutcome {
     pub worker_stdout: String,
 }
 
-/// Extract a JSON string value by key from yr-env-gate's deterministic single-line JSON output.
-fn extract_json_str(json: &str, key: &str) -> Option<String> {
-    let pat = format!("\"{key}\":\"");
-    let start = json.find(&pat)? + pat.len();
-    let rest = &json[start..];
-    let end = rest.find('"')?;
-    Some(rest[..end].to_string())
+use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, PartialEq)]
+enum JsonVal {
+    Null,
+    Bool(bool),
+    Number,
+    Str(String),
+    Array(Vec<JsonVal>),
+    Object(BTreeMap<String, JsonVal>),
 }
 
-fn extract_json_bool(json: &str, key: &str) -> Option<bool> {
-    let pat = format!("\"{key}\":");
-    let start = json.find(&pat)? + pat.len();
-    let rest = json[start..].trim_start();
-    if rest.starts_with("true") {
-        Some(true)
-    } else if rest.starts_with("false") {
-        Some(false)
-    } else {
-        None
+struct StrictJsonParser<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+    depth: usize,
+}
+
+impl<'a> StrictJsonParser<'a> {
+    const MAX_DEPTH: usize = 64;
+
+    fn new(input: &'a str) -> Self {
+        Self { bytes: input.as_bytes(), pos: 0, depth: 0 }
+    }
+
+    fn skip_ws(&mut self) {
+        while self.pos < self.bytes.len() {
+            match self.bytes[self.pos] {
+                b' ' | b'\t' | b'\r' | b'\n' => self.pos += 1,
+                _ => break,
+            }
+        }
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.pos).copied()
+    }
+
+    fn next_byte(&mut self) -> Option<u8> {
+        let b = self.peek()?;
+        self.pos += 1;
+        Some(b)
+    }
+
+    fn parse_root_object(input: &'a str) -> Result<BTreeMap<String, JsonVal>, String> {
+        let mut p = Self::new(input);
+        p.skip_ws();
+        let val = p.parse_value()?;
+        p.skip_ws();
+        if p.pos != p.bytes.len() {
+            return Err("trailing characters after JSON document".to_string());
+        }
+        match val {
+            JsonVal::Object(map) => Ok(map),
+            _ => Err("root JSON value must be an object".to_string()),
+        }
+    }
+
+    fn parse_value(&mut self) -> Result<JsonVal, String> {
+        self.skip_ws();
+        match self.peek().ok_or_else(|| "unexpected EOF".to_string())? {
+            b'{' => self.parse_object(),
+            b'[' => self.parse_array(),
+            b'"' => self.parse_string().map(JsonVal::Str),
+            b't' => self.parse_literal(b"true", JsonVal::Bool(true)),
+            b'f' => self.parse_literal(b"false", JsonVal::Bool(false)),
+            b'n' => self.parse_literal(b"null", JsonVal::Null),
+            b'-' | b'0'..=b'9' => self.parse_number(),
+            c => Err(format!("unexpected byte 0x{c:02x}")),
+        }
+    }
+
+    fn parse_literal(&mut self, lit: &[u8], val: JsonVal) -> Result<JsonVal, String> {
+        if self.bytes[self.pos..].starts_with(lit) {
+            self.pos += lit.len();
+            Ok(val)
+        } else {
+            Err("invalid literal".to_string())
+        }
+    }
+
+    fn parse_object(&mut self) -> Result<JsonVal, String> {
+        self.depth += 1;
+        if self.depth > Self::MAX_DEPTH {
+            return Err("JSON nesting depth exceeded".to_string());
+        }
+        self.pos += 1;
+        let mut map = BTreeMap::new();
+        self.skip_ws();
+        if self.peek() == Some(b'}') {
+            self.pos += 1;
+            self.depth -= 1;
+            return Ok(JsonVal::Object(map));
+        }
+        loop {
+            self.skip_ws();
+            if self.peek() != Some(b'"') {
+                return Err("expected string key in object".to_string());
+            }
+            let key = self.parse_string()?;
+            self.skip_ws();
+            if self.next_byte() != Some(b':') {
+                return Err("expected ':' after object key".to_string());
+            }
+            let val = self.parse_value()?;
+            if map.insert(key, val).is_some() {
+                return Err("duplicate key rejected (fail-closed)".to_string());
+            }
+            self.skip_ws();
+            match self.next_byte() {
+                Some(b',') => continue,
+                Some(b'}') => break,
+                _ => return Err("expected ',' or '}' in object".to_string()),
+            }
+        }
+        self.depth -= 1;
+        Ok(JsonVal::Object(map))
+    }
+
+    fn parse_array(&mut self) -> Result<JsonVal, String> {
+        self.depth += 1;
+        if self.depth > Self::MAX_DEPTH {
+            return Err("JSON nesting depth exceeded".to_string());
+        }
+        self.pos += 1;
+        let mut out = Vec::new();
+        self.skip_ws();
+        if self.peek() == Some(b']') {
+            self.pos += 1;
+            self.depth -= 1;
+            return Ok(JsonVal::Array(out));
+        }
+        loop {
+            out.push(self.parse_value()?);
+            self.skip_ws();
+            match self.next_byte() {
+                Some(b',') => continue,
+                Some(b']') => break,
+                _ => return Err("expected ',' or ']' in array".to_string()),
+            }
+        }
+        self.depth -= 1;
+        Ok(JsonVal::Array(out))
+    }
+
+    fn parse_hex4(&mut self) -> Result<u16, String> {
+        if self.pos + 4 > self.bytes.len() {
+            return Err("truncated unicode escape".to_string());
+        }
+        let s = std::str::from_utf8(&self.bytes[self.pos..self.pos + 4])
+            .map_err(|_| "invalid UTF-8 in unicode escape".to_string())?;
+        let v = u16::from_str_radix(s, 16).map_err(|_| "invalid hex in unicode escape".to_string())?;
+        self.pos += 4;
+        Ok(v)
+    }
+
+    fn parse_string(&mut self) -> Result<String, String> {
+        if self.next_byte() != Some(b'"') {
+            return Err("expected opening quote".to_string());
+        }
+        let mut out = String::new();
+        while self.pos < self.bytes.len() {
+            let b = self.bytes[self.pos];
+            if b == b'"' {
+                self.pos += 1;
+                return Ok(out);
+            }
+            if b < 0x20 {
+                return Err("unescaped control character in string".to_string());
+            }
+            if b == b'\\' {
+                self.pos += 1;
+                let esc = self.next_byte().ok_or_else(|| "truncated escape".to_string())?;
+                match esc {
+                    b'"' => out.push('"'),
+                    b'\\' => out.push('\\'),
+                    b'/' => out.push('/'),
+                    b'b' => out.push('\u{0008}'),
+                    b'f' => out.push('\u{000C}'),
+                    b'n' => out.push('\n'),
+                    b'r' => out.push('\r'),
+                    b't' => out.push('\t'),
+                    b'u' => {
+                        let code = self.parse_hex4()?;
+                        if (0xD800..=0xDBFF).contains(&code) {
+                            if self.bytes[self.pos..].starts_with(b"\\u") {
+                                self.pos += 2;
+                                let low = self.parse_hex4()?;
+                                if !(0xDC00..=0xDFFF).contains(&low) {
+                                    return Err("invalid low surrogate".to_string());
+                                }
+                                let cp = 0x10000
+                                    + (((code as u32 - 0xD800) << 10) | (low as u32 - 0xDC00));
+                                let ch = char::from_u32(cp)
+                                    .ok_or_else(|| "invalid unicode scalar".to_string())?;
+                                out.push(ch);
+                            } else {
+                                return Err("unpaired high surrogate".to_string());
+                            }
+                        } else if (0xDC00..=0xDFFF).contains(&code) {
+                            return Err("unpaired low surrogate".to_string());
+                        } else {
+                            let ch = char::from_u32(code as u32)
+                                .ok_or_else(|| "invalid unicode scalar".to_string())?;
+                            out.push(ch);
+                        }
+                    }
+                    _ => return Err("invalid escape sequence".to_string()),
+                }
+            } else {
+                let s = std::str::from_utf8(&self.bytes[self.pos..])
+                    .map_err(|_| "invalid UTF-8 in string".to_string())?;
+                let ch = s.chars().next().ok_or_else(|| "unexpected EOF".to_string())?;
+                out.push(ch);
+                self.pos += ch.len_utf8();
+            }
+        }
+        Err("unterminated string".to_string())
+    }
+
+    fn parse_number(&mut self) -> Result<JsonVal, String> {
+        if self.peek() == Some(b'-') {
+            self.pos += 1;
+        }
+        match self.peek() {
+            Some(b'0') => self.pos += 1,
+            Some(b'1'..=b'9') => {
+                self.pos += 1;
+                while matches!(self.peek(), Some(b'0'..=b'9')) {
+                    self.pos += 1;
+                }
+            }
+            _ => return Err("invalid JSON number".to_string()),
+        }
+        if self.peek() == Some(b'.') {
+            self.pos += 1;
+            if !matches!(self.peek(), Some(b'0'..=b'9')) {
+                return Err("invalid fractional number".to_string());
+            }
+            while matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+        }
+        if matches!(self.peek(), Some(b'e' | b'E')) {
+            self.pos += 1;
+            if matches!(self.peek(), Some(b'+' | b'-')) {
+                self.pos += 1;
+            }
+            if !matches!(self.peek(), Some(b'0'..=b'9')) {
+                return Err("invalid exponent".to_string());
+            }
+            while matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+        }
+        Ok(JsonVal::Number)
+    }
+}
+
+/// Strictly parse an RFC 8259 JSON object and extract a top-level string value by key.
+/// Rejects malformed/truncated JSON, duplicate keys, nested shadowing, and type mismatches (B01 fix).
+pub fn extract_json_str(json: &str, key: &str) -> Option<String> {
+    let obj = StrictJsonParser::parse_root_object(json).ok()?;
+    match obj.get(key) {
+        Some(JsonVal::Str(s)) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+/// Strictly parse an RFC 8259 JSON object and extract a top-level boolean value by key (B01 fix).
+pub fn extract_json_bool(json: &str, key: &str) -> Option<bool> {
+    let obj = StrictJsonParser::parse_root_object(json).ok()?;
+    match obj.get(key) {
+        Some(JsonVal::Bool(b)) => Some(*b),
+        _ => None,
     }
 }
 

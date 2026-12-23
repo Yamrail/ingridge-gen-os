@@ -1,0 +1,48 @@
+schema_version: "1.0"
+document_id: "STEP1_TRANSPORT_AND_CRYPTO_DECISION"
+task_id: "INGRIDGE_OS_KERN_INTEGRATION_R003_STEP1_B01_GATES_AND_IPC"
+parent_task_id: "INGRIDGE_OS_KERN_INTEGRATION_PREFLIGHT_R002"
+decided_at_jst: "2026-12-23T13:23:00+09:00"
+governance_status: "HOLD"
+human_gate: "HUMAN_ONLY"
+
+contract_inputs:
+  ipc_requirements: "ingridge_os_kern_preflight_r002/IPC_REQUIREMENTS_BEFORE_TRANSPORT_SELECTION.yaml"
+  crypto_boundary: "ingridge_os_kern_preflight_r002/CRYPTOGRAPHIC_TRUST_BOUNDARY.yaml"
+  readiness_model: "ingridge_os_kern_preflight_r002/READINESS_PREDICATE_MODEL.yaml"
+  rollback_semantics: "ingridge_os_kern_preflight_r002/ROLLBACK_AND_RECOVERY_SEMANTICS.yaml"
+
+selected_step1_transport:
+  transport_id: "CANONICAL_RFC8259_FRAMED_OUT_OF_PROCESS_BOUNDARY"
+  linux_production_binding: "Authenticated Unix Domain Socket (SO_PEERCRED UID/GID/PID) with length-prefixed / strict single-frame RFC 8259 JSON envelope"
+  portable_step1_verification_binding: "Strict stdin/stdout single-frame RFC 8259 JSON IPC over out-of-process CLI boundary (yr_kern_gate) with explicit peer credential fields"
+  parser_mandate: "Strict RFC 8259 recursive-descent parser (duplicate-key rejection, nested-object isolation, full escape/Unicode decoding, malformed/truncated rejection). Substring extractors (extract_json_str) are PROHIBITED."
+  deferred_future_option: "memfd_create + F_ADD_SEALS over SCM_RIGHTS remains deferred to Step 2 when large binary policy maps are transferred directly to a privileged live kernel loader."
+
+cryptographic_5_domains:
+  1_policy_authenticity:
+    mechanism: "Strict RFC 8032 Ed25519 asymmetric signature via ingridge-gen-os/src/ed25519.rs"
+    key_custody: "Gate/verifier holds 32-byte public verifying key ONLY; zero signing keys in gate path."
+    signed_payload_canonical_format: "INGRIDGE_POLICY_V1|<policy_epoch>|<policy_sha256>|<transition_type>|<parent_epoch>"
+    r007_hmac_status: "STRICTLY_QUARANTINED_AS_TEST_ONLY (never imported or promoted into Step 1 boundary)"
+    dummy_keys_permitted: false
+
+  2_peer_authentication:
+    mechanism: "OS process / transport credential check (Linux SO_PEERCRED UID/GID/PID; Step 1 envelope requires non-empty authenticated peer_uid/peer_pid/peer_role matching allowlisted control-plane/kern-broker roles)"
+    independent_from_policy_signing: true
+
+  3_message_integrity:
+    mechanism: "SHA-256 frame & policy digest verification (policy_sha256 verified against canonical policy bytes via std-only sha256 + independent Python hashlib oracle)"
+    parser_safety: "Strict RFC 8259 parser rejects trailing garbage, truncated frames, and duplicate keys before any state check."
+
+  4_freshness:
+    mechanism: "Persistent monotonic policy_epoch high-water mark (next_epoch > high_water_mark for NORMAL_ADVANCE; recovery_epoch > high_water_mark + explicit HUMAN_ONLY recovery approval for AUTHORIZED_RECOVERY)"
+    replay_rejection: "Validly signed stale policies (policy_epoch <= high_water_mark) are deterministically rejected with POLICY_BOUND == false."
+
+  5_execution_authority:
+    mechanism: "Explicit conjunction: WORKLOAD_START_AUTHORIZED == (CONTROL_READY && TELEMETRY_READY && ENFORCEMENT_READY && POLICY_BOUND && BOUNDED_HUMAN_AUTHORIZATION)"
+    shadow_only_rule: "kern_mode == SHADOW_ONLY structurally forces ENFORCEMENT_READY == false and WORKLOAD_START_AUTHORIZED == false."
+
+step1_vs_step2_scope_boundary:
+  step1_in_scope: ["B01", "INT-01 (Step 1 boundary)", "INT-02 (Step 1 epoch/signature)", "INT-06 (5-predicate gate)", "CE-01", "CE-02", "CE-03", "CE-04", "CE-05", "CE-08"]
+  step2_deferred_explicit_unknown: ["INT-04 live eBPF ringbuf daemon (CE-09)", "INT-03/INT-05 non-shadow enforcement, workload termination & OS SIGKILL continuity (CE-06, CE-07, CE-10, CE-11, CE-12)"]
