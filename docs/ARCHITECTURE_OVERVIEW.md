@@ -98,3 +98,25 @@
 | `0` | `ACCEPT` / `PASS` | Quarantine or verification passed / 検疫・検証通過 |
 | `10` | `REJECT` / `HOLD` | Deterministic rule violation or boundary breach / 規則違反・境界逸脱による遮断 |
 | `12` | `INCONCLUSIVE` | I/O error, malformed CLI usage, or undecidable input (fail-closed) / I/O異常・引数不正（Fail-closed） |
+
+---
+
+## 4. Step-2 Kernel-Boundary Gate & Dual-OS Watchdog (`v0.5.2-pre.2` — `16203d62...`)
+
+### English — Authoritative
+
+- **Components Added/Wired:** `src/kern_boundary.rs` + `src/bin/yr_kern_gate.rs` (5-predicate fail-closed gate: `CONTROL_READY`, `TELEMETRY_READY`, `ENFORCEMENT_READY`, `POLICY_BOUND`, `WORKLOAD_START_AUTHORIZED`; Ed25519 `INGRIDGE_STEP2_POLICY_V1`, `policy_sha256`, monotonic `policy_epoch`, `300 s` freshness window) and `src/bin/yr_kern_watchdog.rs` (zero external crates).
+- **Four Separated Domains:**
+  1. **Userspace Watchdog (`PROCESS_LIFECYCLE_CONTROL`):** Windows `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and Linux `PR_SET_PDEATHSIG(SIGKILL)` with post-`prctl` `getppid()` check on the single-threaded main OS thread. On Linux, `PR_SET_PDEATHSIG` covers the direct child only (grandchildren require cgroup v2 `cgroup.kill`; `fs/exec.c` clears `pdeath_signal` across `setuid`/`setgid`/file-cap `execve`).
+  2. **Kernel Telemetry (`OBSERVATION_ONLY`):** `SHADOW_ONLY` structurally forces `ENFORCEMENT_READY == false`.
+  3. **Kernel Enforcement (`PRIVILEGED_LSM_ENFORCEMENT`):** `UNVERIFIED` (`NOT_EXECUTED_UNPRIVILEGED_ENV`).
+  4. **Live Zone 3 Ingestion (`END_TO_END_TELEMETRY_INGESTION`):** `REQUIRES_PRIMARY_EVIDENCE` (userspace bounded queue verified only; privileged live kernel eBPF ringbuf daemon unverified).
+
+### 日本語 — 副次訳
+
+- **追加・配線コンポーネント:** `src/kern_boundary.rs`＋`src/bin/yr_kern_gate.rs`（5 述語 Fail-Closed ゲート：`CONTROL_READY`、`TELEMETRY_READY`、`ENFORCEMENT_READY`、`POLICY_BOUND`、`WORKLOAD_START_AUTHORIZED`、Ed25519 `INGRIDGE_STEP2_POLICY_V1`、`policy_sha256`、単調 `policy_epoch`、`300 s` 鮮度窓）および `src/bin/yr_kern_watchdog.rs`（外部クレート追加ゼロ）。
+- **分離された 4 領域:**
+  1. **ユーザー空間ウォッチドッグ（`PROCESS_LIFECYCLE_CONTROL`）:** Windows `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` および Linux `PR_SET_PDEATHSIG(SIGKILL)`（シングルスレッドのメインスレッド上での `prctl` 後 `getppid()` 検査付き）。Linux では `PR_SET_PDEATHSIG` は直接子プロセスのみ対象（孫プロセスには cgroup v2 `cgroup.kill` が必要。`fs/exec.c` は `setuid`/`setgid`/file-cap `execve` 時に `pdeath_signal` をクリアする）。
+  2. **カーネルテレメトリ（`OBSERVATION_ONLY`）:** `SHADOW_ONLY` は構造的に `ENFORCEMENT_READY == false` を強制する。
+  3. **カーネル強制（`PRIVILEGED_LSM_ENFORCEMENT`）:** `UNVERIFIED`（`NOT_EXECUTED_UNPRIVILEGED_ENV`）。
+  4. **ライブ Zone 3 取り込み（`END_TO_END_TELEMETRY_INGESTION`）:** `REQUIRES_PRIMARY_EVIDENCE`（ユーザー空間有界キューのみ検証済み。特権ライブカーネル eBPF ringbuf デーモンは未検証）。
