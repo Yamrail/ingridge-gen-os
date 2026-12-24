@@ -145,3 +145,8 @@ Summary counts across the `8` previously registered `EXPLICIT_UNKNOWN` items (`R
 - **Workspace License:** Apache License, Version 2.0 — see [`LICENSE`](./LICENSE) and [`NOTICE`](./NOTICE).
 - **Licensing Boundary:** This unified workspace line is maintained under dual-licensing separately from standalone GPL-3.0 / AGPL-3.0 release lines of individual crates (see [`NOTICE`](./NOTICE)).
 - **Third-Party Attribution:** `crates/yr-cvss4` incorporates CVSS v4.0 MacroVector lookup tables and rounding rules derived from `FIRST.org / FIRSTdotorg/cvss-v4-calculator` (`BSD-2-Clause`). See [`crates/yr-cvss4/THIRD_PARTY_NOTICES.md`](./crates/yr-cvss4/THIRD_PARTY_NOTICES.md) for full attribution.
+
+- **Option 2 Directory Licensing (R012 RC and later, non-retroactive; `v0.5.2-pre.2` and earlier remain `Apache-2.0`):**
+  - `core/` (`core/yr-gen-supervisor`): `AGPL-3.0-only` ([`LICENSE-AGPL-3.0`](./LICENSE-AGPL-3.0)) with separate human-authorized commercial licensing availability ([`COMMERCIAL_LICENSE.md`](./COMMERCIAL_LICENSE.md)).
+  - `crates/`, `prototypes/`, `benchmarks/`, `evidence/`, `docs/`: `Apache-2.0` ([`LICENSE`](./LICENSE)).
+  - Isolation policy (`STRICT_ZERO_CROSS_LINK`): see [`LICENSING_BOUNDARIES.md`](./LICENSING_BOUNDARIES.md).

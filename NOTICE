@@ -9,3 +9,9 @@ Third-Party Notices:
 - crates/yr-cvss4 incorporates CVSS v4.0 MacroVector lookup tables and rounding
   rules derived from FIRST.org / FIRSTdotorg/cvss-v4-calculator (BSD-2-Clause).
   See crates/yr-cvss4/THIRD_PARTY_NOTICES.md for full attribution.
+
+Option 2 Directory Boundary (R012 RC and later, non-retroactive):
+- core/ is licensed under AGPL-3.0-only (see LICENSE-AGPL-3.0) with a separate
+  human-authorized commercial licensing option (see COMMERCIAL_LICENSE.md).
+- crates/, prototypes/, benchmarks/, evidence/, and docs/ remain Apache-2.0 (see LICENSE).
+- See LICENSING_BOUNDARIES.md for STRICT_ZERO_CROSS_LINK enforcement rules.

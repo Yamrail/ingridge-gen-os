@@ -2,19 +2,19 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 use std::process;
-use yr_pub_quarantine::{load_allowlist, render_json, scan_tree, EXIT_INCONCLUSIVE};
+use yr_pub_quarantine::{load_allowlist, render_json, scan_tree, EXIT_INCONCLUSIVE, EXIT_REJECT};
 
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 3 || args[1] != "scan" {
         eprintln!(
-            "usage: yr-pub-quarantine scan <ROOT> [--allowlist <TSV>] [--no-license-check] [--json-out <PATH>]"
+            "usage: yr-pub-quarantine scan <ROOT> [--allowlist <TSV>] [--json-out <PATH>]"
         );
         process::exit(EXIT_INCONCLUSIVE);
     }
     let root = PathBuf::from(&args[2]);
     let mut allowlist_path: Option<PathBuf> = None;
-    let mut check_license = true;
+    let check_license = true; // Mandatory PQ11 enforcement (bypass permanently disabled)
     let mut json_out: Option<PathBuf> = None;
 
     let mut i = 3;
@@ -29,7 +29,8 @@ fn main() {
                 allowlist_path = Some(PathBuf::from(&args[i]));
             }
             "--no-license-check" => {
-                check_license = false;
+                eprintln!("REJECTED: --no-license-check bypass is permanently prohibited by PQ11_LICENSE_POLICY");
+                process::exit(EXIT_REJECT);
             }
             "--json-out" => {
                 i += 1;

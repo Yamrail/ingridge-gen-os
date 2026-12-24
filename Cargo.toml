@@ -3,7 +3,7 @@ resolver = "2"
 members = [
     ".",
     "prototypes/yr-env-gate",
-    "prototypes/yr-gen-supervisor",
+    "core/yr-gen-supervisor",
     "crates/yr-cvss4",
     "crates/yr-gates",
     "crates/mcaf-router",
