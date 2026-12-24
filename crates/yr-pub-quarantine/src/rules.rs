@@ -368,6 +368,165 @@ pub fn scan_text_file(rel_path: &str, raw: &[u8]) -> Vec<RawHit> {
     hits
 }
 
+// --- CE-STRESS-07: Structural SPDX Expression Parser (zero substring authorization) ---
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SpdxExpr {
+    Atom(String),
+    And(Box<SpdxExpr>, Box<SpdxExpr>),
+    Or(Box<SpdxExpr>, Box<SpdxExpr>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum SpdxTok {
+    LParen,
+    RParen,
+    And,
+    Or,
+    Ident(String),
+}
+
+fn tokenize_spdx(expr: &str) -> Result<Vec<SpdxTok>, String> {
+    let mut toks = Vec::new();
+    let bytes = expr.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if b == b'(' {
+            toks.push(SpdxTok::LParen);
+            i += 1;
+        } else if b == b')' {
+            toks.push(SpdxTok::RParen);
+            i += 1;
+        } else if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'+' | b'_') {
+            let start = i;
+            while i < bytes.len()
+                && (bytes[i].is_ascii_alphanumeric()
+                    || matches!(bytes[i], b'-' | b'.' | b'+' | b'_'))
+            {
+                i += 1;
+            }
+            let word = &expr[start..i];
+            match word {
+                "AND" => toks.push(SpdxTok::And),
+                "OR" => toks.push(SpdxTok::Or),
+                _ => toks.push(SpdxTok::Ident(word.to_string())),
+            }
+        } else {
+            return Err(format!("invalid SPDX character at byte {i}"));
+        }
+    }
+    if toks.is_empty() {
+        return Err("empty SPDX expression".to_string());
+    }
+    Ok(toks)
+}
+
+struct SpdxParser {
+    toks: Vec<SpdxTok>,
+    pos: usize,
+}
+
+impl SpdxParser {
+    fn parse_or(&mut self) -> Result<SpdxExpr, String> {
+        let mut left = self.parse_and()?;
+        while self.pos < self.toks.len() && self.toks[self.pos] == SpdxTok::Or {
+            self.pos += 1;
+            let right = self.parse_and()?;
+            left = SpdxExpr::Or(Box::new(left), Box::new(right));
+        }
+        Ok(left)
+    }
+
+    fn parse_and(&mut self) -> Result<SpdxExpr, String> {
+        let mut left = self.parse_atom()?;
+        while self.pos < self.toks.len() && self.toks[self.pos] == SpdxTok::And {
+            self.pos += 1;
+            let right = self.parse_atom()?;
+            left = SpdxExpr::And(Box::new(left), Box::new(right));
+        }
+        Ok(left)
+    }
+
+    fn parse_atom(&mut self) -> Result<SpdxExpr, String> {
+        if self.pos >= self.toks.len() {
+            return Err("unexpected end of SPDX expression".to_string());
+        }
+        match self.toks[self.pos].clone() {
+            SpdxTok::LParen => {
+                self.pos += 1;
+                let inner = self.parse_or()?;
+                if self.pos >= self.toks.len() || self.toks[self.pos] != SpdxTok::RParen {
+                    return Err("unclosed '(' in SPDX expression".to_string());
+                }
+                self.pos += 1;
+                Ok(inner)
+            }
+            SpdxTok::Ident(id) => {
+                self.pos += 1;
+                Ok(SpdxExpr::Atom(id))
+            }
+            other => Err(format!("unexpected SPDX token: {:?}", other)),
+        }
+    }
+}
+
+pub fn parse_spdx_expr(expr: &str) -> Result<SpdxExpr, String> {
+    let toks = tokenize_spdx(expr)?;
+    let mut p = SpdxParser { toks, pos: 0 };
+    let ast = p.parse_or()?;
+    if p.pos != p.toks.len() {
+        return Err("trailing tokens in SPDX expression".to_string());
+    }
+    Ok(ast)
+}
+
+/// Evaluates whether an SPDX AST satisfies the policy for `core/` or non-core (`crates/`).
+/// - `core/`: EVERY alternative in an `OR` must be an approved core license (`AGPL-3.0-only`
+///   or `LicenseRef-YamRail-Commercial`), rejecting downgrades like `Apache-2.0 OR AGPL-3.0-only`.
+///   An `AND` requires every term to be in the approved core set.
+/// - non-core (`crates/`, root, `prototypes/`): ONLY exact `Apache-2.0` (no GPL/AGPL/LGPL,
+///   no case mismatch, no unapproved compound expressions).
+pub fn spdx_allowed_for_zone(ast: &SpdxExpr, is_core: bool) -> bool {
+    match ast {
+        SpdxExpr::Atom(id) => {
+            if is_core {
+                id == "AGPL-3.0-only" || id == "LicenseRef-YamRail-Commercial"
+            } else {
+                id == "Apache-2.0"
+            }
+        }
+        SpdxExpr::Or(l, r) => spdx_allowed_for_zone(l, is_core) && spdx_allowed_for_zone(r, is_core),
+        SpdxExpr::And(l, r) => spdx_allowed_for_zone(l, is_core) && spdx_allowed_for_zone(r, is_core),
+    }
+}
+
+fn strip_toml_comment(line: &str) -> &str {
+    let mut in_quotes = false;
+    let bytes = line.as_bytes();
+    for i in 0..bytes.len() {
+        if bytes[i] == b'"' && (i == 0 || bytes[i - 1] != b'\\') {
+            in_quotes = !in_quotes;
+        } else if bytes[i] == b'#' && !in_quotes {
+            return &line[..i];
+        }
+    }
+    line
+}
+
+fn extract_quoted_val(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    if t.starts_with('"') && t.ends_with('"') && t.len() >= 2 {
+        Some(t[1..t.len() - 1].to_string())
+    } else {
+        None
+    }
+}
+
 pub fn check_cargo_license(rel_path: &str, text: &str) -> Vec<RawHit> {
     let mut hits = Vec::new();
     if !rel_path.ends_with("Cargo.toml") {
@@ -375,31 +534,44 @@ pub fn check_cargo_license(rel_path: &str, text: &str) -> Vec<RawHit> {
     }
     let is_core = rel_path.starts_with("core/");
     let is_crates = rel_path.starts_with("crates/");
+    let mut section = String::new();
     let mut found_valid_license = false;
-    for (idx, line) in text.lines().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.starts_with('#') {
+
+    for (idx, raw_line) in text.lines().enumerate() {
+        let trimmed = strip_toml_comment(raw_line).trim();
+        if trimmed.is_empty() {
             continue;
         }
-        // Option 2 STRICT_ZERO_CROSS_LINK: forbid path dependencies crossing core/ <-> crates/
-        if is_core && trimmed.contains("path =") && trimmed.contains("crates/") {
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            section = trimmed[1..trimmed.len() - 1].trim().to_string();
+            continue;
+        }
+
+        // Direct single-file Option 2 cross-link check (supplemented by workspace transitive graph in scan_tree)
+        if is_core && trimmed.contains("path") && trimmed.contains("crates/") {
             hits.push(RawHit {
                 line: idx + 1,
                 rule_id: "PQ11_LICENSE_POLICY",
                 match_sha256: sha256_hex(format!("cross-link-core-to-crates:{trimmed}").as_bytes()),
             });
         }
-        if is_crates && trimmed.contains("path =") && trimmed.contains("core/") {
+        if is_crates && trimmed.contains("path") && trimmed.contains("core/") {
             hits.push(RawHit {
                 line: idx + 1,
                 rule_id: "PQ11_LICENSE_POLICY",
                 match_sha256: sha256_hex(format!("cross-link-crates-to-core:{trimmed}").as_bytes()),
             });
         }
-        if trimmed.starts_with("license") {
-            let lower = trimmed.to_ascii_lowercase();
-            if is_core {
-                if trimmed.contains("AGPL-3.0-only") || trimmed.contains("LicenseRef-YamRail-Commercial") {
+
+        let in_pkg = section == "package" || section == "workspace.package";
+        if !in_pkg {
+            continue;
+        }
+        if let Some((k_raw, v_raw)) = trimmed.split_once('=') {
+            let key = k_raw.trim();
+            let val = v_raw.trim();
+            if key == "license.workspace" {
+                if val == "true" && !is_core && section == "package" {
                     found_valid_license = true;
                 } else {
                     hits.push(RawHit {
@@ -408,17 +580,26 @@ pub fn check_cargo_license(rel_path: &str, text: &str) -> Vec<RawHit> {
                         match_sha256: sha256_hex(trimmed.as_bytes()),
                     });
                 }
-            } else {
-                if lower.contains("gpl") {
-                    hits.push(RawHit {
-                        line: idx + 1,
-                        rule_id: "PQ11_LICENSE_POLICY",
-                        match_sha256: sha256_hex(trimmed.as_bytes()),
-                    });
+            } else if key == "license" {
+                match extract_quoted_val(val).and_then(|s| parse_spdx_expr(&s).ok()) {
+                    Some(ast) if spdx_allowed_for_zone(&ast, is_core) => {
+                        found_valid_license = true;
+                    }
+                    _ => {
+                        hits.push(RawHit {
+                            line: idx + 1,
+                            rule_id: "PQ11_LICENSE_POLICY",
+                            match_sha256: sha256_hex(trimmed.as_bytes()),
+                        });
+                    }
                 }
-                if trimmed.contains("Apache-2.0") || trimmed.contains("license.workspace = true") {
-                    found_valid_license = true;
-                }
+            } else if key == "license-file" {
+                // license-file alone does not satisfy SPDX policy without explicit allowed license
+                hits.push(RawHit {
+                    line: idx + 1,
+                    rule_id: "PQ11_LICENSE_POLICY",
+                    match_sha256: sha256_hex(format!("license-file-unverified:{trimmed}").as_bytes()),
+                });
             }
         }
     }
@@ -430,4 +611,192 @@ pub fn check_cargo_license(rel_path: &str, text: &str) -> Vec<RawHit> {
         });
     }
     hits
+}
+
+// --- CE-STRESS-06: Workspace-wide Transitive Cargo Path Dependency Graph ---
+
+fn normalize_rel_dir(base_dir: &str, rel: &str) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    if !base_dir.is_empty() && base_dir != "." {
+        for p in base_dir.split('/') {
+            if !p.is_empty() && p != "." {
+                parts.push(p);
+            }
+        }
+    }
+    let rel_norm = rel.replace('\\', "/");
+    for p in rel_norm.split('/') {
+        match p {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            seg => parts.push(seg),
+        }
+    }
+    parts.join("/")
+}
+
+fn manifest_dir(rel_path: &str) -> String {
+    match rel_path.rsplit_once('/') {
+        Some((dir, _)) => dir.to_string(),
+        None => String::new(),
+    }
+}
+
+fn extract_inline_str_field(table: &str, field: &str) -> Option<String> {
+    let mut search = table;
+    while let Some(pos) = search.find(field) {
+        let after = &search[pos + field.len()..];
+        let trimmed = after.trim_start();
+        if let Some(rest) = trimmed.strip_prefix('=') {
+            let rest = rest.trim_start();
+            if let Some(q) = rest.strip_prefix('"') {
+                if let Some(end) = q.find('"') {
+                    return Some(q[..end].to_string());
+                }
+            }
+        }
+        search = &search[pos + field.len()..];
+    }
+    None
+}
+
+fn is_dep_section(section: &str) -> bool {
+    section == "dependencies"
+        || section == "dev-dependencies"
+        || section == "build-dependencies"
+        || section == "workspace.dependencies"
+        || (section.starts_with("target.")
+            && (section.ends_with(".dependencies")
+                || section.ends_with(".dev-dependencies")
+                || section.ends_with(".build-dependencies")))
+}
+
+/// Checks all Cargo.toml manifests in a workspace for direct, 2-hop, or multi-hop transitive
+/// path dependencies crossing `core/` <-> `crates/`, including renamed deps, target-specific
+/// deps, optional deps, workspace-inherited deps, and unresolved path dependencies (fail-closed).
+pub fn check_workspace_transitive_cross_links(manifests: &[(String, String)]) -> Vec<(String, usize, &'static str, String)> {
+    use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+    let mut known_dirs: BTreeSet<String> = BTreeSet::new();
+    let mut workspace_dep_paths: BTreeMap<String, String> = BTreeMap::new();
+    // dir -> Vec<(line_no, target_dir_or_unresolved, is_unresolved)>
+    let mut raw_edges: BTreeMap<String, Vec<(usize, String, bool)>> = BTreeMap::new();
+    let mut dir_to_manifest: BTreeMap<String, String> = BTreeMap::new();
+
+    for (rel_path, text) in manifests {
+        let dir = manifest_dir(rel_path);
+        known_dirs.insert(dir.clone());
+        dir_to_manifest.insert(dir.clone(), rel_path.clone());
+        // Collect [workspace.dependencies] paths from root or any workspace manifest
+        let mut section = String::new();
+        for raw_line in text.lines() {
+            let trimmed = strip_toml_comment(raw_line).trim();
+            if trimmed.starts_with('[') && trimmed.ends_with(']') {
+                section = trimmed[1..trimmed.len() - 1].trim().to_string();
+                continue;
+            }
+            if section == "workspace.dependencies" {
+                if let Some((k_raw, v_raw)) = trimmed.split_once('=') {
+                    let dep_name = k_raw.trim().to_string();
+                    if let Some(p) = extract_inline_str_field(v_raw, "path") {
+                        let target_dir = normalize_rel_dir(&dir, &p);
+                        workspace_dep_paths.insert(dep_name, target_dir);
+                    }
+                }
+            }
+        }
+    }
+
+    let mut violations: Vec<(String, usize, &'static str, String)> = Vec::new();
+    let mut adj: BTreeMap<String, Vec<String>> = BTreeMap::new();
+
+    for (rel_path, text) in manifests {
+        let dir = manifest_dir(rel_path);
+        let mut section = String::new();
+        for (idx, raw_line) in text.lines().enumerate() {
+            let trimmed = strip_toml_comment(raw_line).trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if trimmed.starts_with('[') && trimmed.ends_with(']') {
+                section = trimmed[1..trimmed.len() - 1].trim().to_string();
+                continue;
+            }
+            if !is_dep_section(&section) || section == "workspace.dependencies" {
+                continue;
+            }
+            if let Some((k_raw, v_raw)) = trimmed.split_once('=') {
+                let dep_key = k_raw.trim();
+                let mut resolved_target: Option<String> = None;
+                if let Some(p) = extract_inline_str_field(v_raw, "path") {
+                    resolved_target = Some(normalize_rel_dir(&dir, &p));
+                } else if v_raw.contains("workspace") && v_raw.contains("true") {
+                    let pkg_name = extract_inline_str_field(v_raw, "package")
+                        .unwrap_or_else(|| dep_key.to_string());
+                    if let Some(wp) = workspace_dep_paths.get(&pkg_name) {
+                        resolved_target = Some(wp.clone());
+                    }
+                }
+                if let Some(target_dir) = resolved_target {
+                    let unresolved = !known_dirs.contains(&target_dir);
+                    raw_edges.entry(dir.clone()).or_default().push((idx + 1, target_dir.clone(), unresolved));
+                    if unresolved {
+                        violations.push((
+                            rel_path.clone(),
+                            idx + 1,
+                            "PQ11_LICENSE_POLICY",
+                            sha256_hex(format!("unresolved-path-dep:{dir}->{target_dir}").as_bytes()),
+                        ));
+                    } else {
+                        adj.entry(dir.clone()).or_default().push(target_dir);
+                    }
+                }
+            }
+        }
+    }
+
+    let zone_of = |d: &str| -> u8 {
+        if d == "core" || d.starts_with("core/") {
+            1 // core
+        } else if d == "crates" || d.starts_with("crates/") {
+            2 // crates
+        } else {
+            0 // neutral/bridge
+        }
+    };
+
+    // Cycle-safe BFS from every core/ and crates/ crate to detect transitive cross-boundary reachability
+    for start_dir in &known_dirs {
+        let start_zone = zone_of(start_dir);
+        if start_zone == 0 {
+            continue;
+        }
+        let forbidden_zone = if start_zone == 1 { 2 } else { 1 };
+        let mut visited: BTreeSet<String> = BTreeSet::new();
+        let mut q: VecDeque<String> = VecDeque::new();
+        visited.insert(start_dir.clone());
+        q.push_back(start_dir.clone());
+        while let Some(cur) = q.pop_front() {
+            if let Some(nbrs) = adj.get(&cur) {
+                for nxt in nbrs {
+                    if zone_of(nxt) == forbidden_zone {
+                        let manifest = dir_to_manifest.get(start_dir).cloned().unwrap_or_else(|| start_dir.clone());
+                        violations.push((
+                            manifest,
+                            1,
+                            "PQ11_LICENSE_POLICY",
+                            sha256_hex(format!("transitive-cross-link:{start_dir}->{nxt}").as_bytes()),
+                        ));
+                    }
+                    if visited.insert(nxt.clone()) {
+                        q.push_back(nxt.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    violations
 }

@@ -1,7 +1,7 @@
 //! R012 Track 2: Zero-dependency Preflight Anchor Guard (GR_01..GR_06, Exit 0 / 21..26).
 //! Hardened against duplicate JSON keys (ADV_V15) and leading-zero numbers (C06).
 
-use crate::json_mini::{escape_json_str, parse_json, JsonVal};
+use crate::json_mini::{contains_nul_char, escape_json_str, parse_json_no_nul, JsonVal};
 use crate::sha256::sha256_hex;
 use std::collections::BTreeMap;
 use std::fs;
@@ -93,6 +93,14 @@ pub fn evaluate_anchor_manifest(
     remote_heads_mock: Option<&JsonVal>,
 ) -> AnchorGuardVerdict {
     let mut checked = BTreeMap::new();
+    if contains_nul_char(manifest_val) {
+        return AnchorGuardVerdict::fail("GR_01", 21, "Embedded NUL (\\u0000) forbidden in security-critical manifest (CE-STRESS-04)", &checked);
+    }
+    if let Some(rm) = remote_heads_mock {
+        if contains_nul_char(rm) {
+            return AnchorGuardVerdict::fail("GR_02", 22, "Embedded NUL (\\u0000) forbidden in remote heads manifest (CE-STRESS-04)", &checked);
+        }
+    }
     let Some(manifest) = manifest_val.as_obj() else {
         return AnchorGuardVerdict::fail("GR_01", 21, "Manifest root must be JSON object", &checked);
     };
@@ -159,7 +167,7 @@ pub fn evaluate_anchor_manifest(
         Ok(s) => s,
         Err(e) => return AnchorGuardVerdict::fail("GR_03", 23, &format!("Receipt read failed: {e}"), &checked),
     };
-    let rec_val = match parse_json(&raw_rec) {
+    let rec_val = match parse_json_no_nul(&raw_rec) {
         Ok(v) => v,
         Err(e) => return AnchorGuardVerdict::fail("GR_03", 23, &format!("Receipt JSON parse failed: {e}"), &checked),
     };

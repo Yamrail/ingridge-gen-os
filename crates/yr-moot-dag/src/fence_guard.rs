@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use crate::moot_graph::{CanonicalState, EdgeKind, MootGraph};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,11 +24,14 @@ pub enum FenceError {
 
 impl FenceTag {
     /// Only HARD_DEPENDENCY and BLOCKS propagate HOLD; CURRENT_ROUTE_ONLY never escalates.
+    /// Adjacency-indexed O(V + E) BFS traversal (no O(V * E) quadratic edge scans).
     pub fn build(graph: &MootGraph, anchor_id: &str) -> Self {
         let mut upstream = BTreeSet::new();
         let mut downstream = BTreeSet::new();
+        let mut adj: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
         for e in &graph.edges {
             if matches!(e.kind, EdgeKind::HardDependency | EdgeKind::Blocks) {
+                adj.entry(e.from.as_str()).or_default().push(e.to.as_str());
                 if e.to == anchor_id {
                     upstream.insert(e.from.clone());
                 }
@@ -40,14 +43,14 @@ impl FenceTag {
         let mut downstream_transitive = BTreeSet::new();
         let mut q = VecDeque::new();
         for d in &downstream {
-            q.push_back(d.clone());
+            q.push_back(d.as_str());
         }
         while let Some(cur) = q.pop_front() {
-            if downstream_transitive.insert(cur.clone()) {
-                for e in &graph.edges {
-                    if matches!(e.kind, EdgeKind::HardDependency | EdgeKind::Blocks) && e.from == cur {
-                        if !downstream_transitive.contains(&e.to) {
-                            q.push_back(e.to.clone());
+            if downstream_transitive.insert(cur.to_string()) {
+                if let Some(nbrs) = adj.get(cur) {
+                    for &nxt in nbrs {
+                        if !downstream_transitive.contains(nxt) {
+                            q.push_back(nxt);
                         }
                     }
                 }

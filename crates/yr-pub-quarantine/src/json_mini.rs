@@ -261,6 +261,26 @@ pub fn parse_json(input: &str) -> Result<JsonVal, String> {
     Ok(val)
 }
 
+/// Returns true if any decoded JSON key or string value contains an embedded NUL ('\0').
+pub fn contains_nul_char(val: &JsonVal) -> bool {
+    match val {
+        JsonVal::Str(s) => s.contains('\0'),
+        JsonVal::Arr(items) => items.iter().any(contains_nul_char),
+        JsonVal::Obj(map) => map.iter().any(|(k, v)| k.contains('\0') || contains_nul_char(v)),
+        _ => false,
+    }
+}
+
+/// Security-critical control/manifest parser: enforces RFC 8259 AND rejects decoded NUL ('\0')
+/// bytes to prevent C-string/path truncation across OS and FFI boundaries (CE-STRESS-04).
+pub fn parse_json_no_nul(input: &str) -> Result<JsonVal, String> {
+    let val = parse_json(input)?;
+    if contains_nul_char(&val) {
+        return Err("embedded NUL (\\u0000) forbidden in security-critical JSON".to_string());
+    }
+    Ok(val)
+}
+
 pub fn escape_json_str(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');

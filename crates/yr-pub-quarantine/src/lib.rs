@@ -7,7 +7,7 @@ pub mod anchor_guard;
 pub mod json_mini;
 pub mod sha256;
 
-use rules::{check_cargo_license, scan_text_file, RULE_COUNT};
+use rules::{check_cargo_license, check_workspace_transitive_cross_links, scan_text_file, RULE_COUNT};
 use sha256::sha256_hex;
 use std::fs;
 use std::path::Path;
@@ -153,6 +153,8 @@ pub fn scan_tree(
     let mut files = Vec::new();
     collect_files(root, &mut files)?;
 
+    let mut cargo_manifests: Vec<(String, String)> = Vec::new();
+
     for path in &files {
         let rel = path
             .strip_prefix(root)
@@ -168,6 +170,7 @@ pub fn scan_tree(
         if check_workspace_license && rel.ends_with("Cargo.toml") {
             if let Ok(text) = std::str::from_utf8(&raw) {
                 raw_hits.extend(check_cargo_license(&rel, text));
+                cargo_manifests.push((rel.clone(), text.to_string()));
             }
         }
         for hit in raw_hits {
@@ -181,6 +184,17 @@ pub fn scan_tree(
                     match_sha256: hit.match_sha256,
                 });
             }
+        }
+    }
+
+    if check_workspace_license && !cargo_manifests.is_empty() {
+        for (rel, line, rule_id, match_sha256) in check_workspace_transitive_cross_links(&cargo_manifests) {
+            violations.push(Finding {
+                file: rel,
+                line,
+                rule_id: rule_id.to_string(),
+                match_sha256,
+            });
         }
     }
 

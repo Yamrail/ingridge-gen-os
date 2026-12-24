@@ -128,6 +128,8 @@ pub enum GraphError {
 pub struct MootGraph {
     pub nodes: BTreeMap<String, MootNode>,
     pub edges: Vec<MootEdge>,
+    hard_adj: BTreeMap<String, Vec<String>>,
+    synced_edge_len: usize,
 }
 
 impl MootGraph {
@@ -143,6 +145,45 @@ impl MootGraph {
         Ok(())
     }
 
+    fn ensure_hard_adj_synced(&mut self) {
+        if self.synced_edge_len != self.edges.len() {
+            self.hard_adj.clear();
+            for e in &self.edges {
+                if e.kind == EdgeKind::HardDependency {
+                    self.hard_adj.entry(e.from.clone()).or_default().push(e.to.clone());
+                }
+            }
+            self.synced_edge_len = self.edges.len();
+        }
+    }
+
+    /// Iterative reachability check (bounded heap stack, zero recursion) to verify
+    /// whether `target` is reachable from `start` via existing HardDependency edges.
+    fn hard_reachable(&self, start: &str, target: &str) -> bool {
+        if start == target {
+            return true;
+        }
+        let mut visited: BTreeSet<&str> = BTreeSet::new();
+        let mut stack: Vec<&str> = vec![start];
+        visited.insert(start);
+        while let Some(u) = stack.pop() {
+            if let Some(nbrs) = self.hard_adj.get(u) {
+                for v in nbrs {
+                    let vs = v.as_str();
+                    if vs == target {
+                        return true;
+                    }
+                    if visited.insert(vs) {
+                        stack.push(vs);
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// Atomic edge insertion with O(V + E) worst-case (O(1) on forward linear chains)
+    /// incremental cycle detection. Rejected edges never mutate graph state.
     pub fn add_edge(&mut self, edge: MootEdge) -> Result<(), GraphError> {
         if !self.nodes.contains_key(&edge.from) {
             return Err(GraphError::MissingNode(edge.from));
@@ -150,41 +191,56 @@ impl MootGraph {
         if !self.nodes.contains_key(&edge.to) {
             return Err(GraphError::MissingNode(edge.to));
         }
-        self.edges.push(edge);
-        if self.has_hard_dependency_cycle() {
-            let popped = self.edges.pop().unwrap();
-            return Err(GraphError::HardDependencyCycle(format!("{} -> {}", popped.from, popped.to)));
+        self.ensure_hard_adj_synced();
+        if edge.kind == EdgeKind::HardDependency {
+            if self.hard_reachable(&edge.to, &edge.from) {
+                return Err(GraphError::HardDependencyCycle(format!("{} -> {}", edge.from, edge.to)));
+            }
+            self.hard_adj.entry(edge.from.clone()).or_default().push(edge.to.clone());
         }
+        self.edges.push(edge);
+        self.synced_edge_len = self.edges.len();
         Ok(())
     }
 
+    /// Iterative 3-color DFS cycle detection over HardDependency edges.
+    /// Time: O(V + E), Heap Space: O(V + E), Call Stack: O(1) (immune to stack overflow).
     pub fn has_hard_dependency_cycle(&self) -> bool {
-        let mut visiting = BTreeSet::new();
-        let mut visited = BTreeSet::new();
-        for id in self.nodes.keys() {
-            if self.dfs_cycle(id, &mut visiting, &mut visited) {
-                return true;
+        let mut adj: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for e in &self.edges {
+            if e.kind == EdgeKind::HardDependency {
+                adj.entry(e.from.as_str()).or_default().push(e.to.as_str());
             }
         }
-        false
-    }
-
-    fn dfs_cycle(&self, u: &str, visiting: &mut BTreeSet<String>, visited: &mut BTreeSet<String>) -> bool {
-        if visited.contains(u) {
-            return false;
-        }
-        if !visiting.insert(u.to_string()) {
-            return true;
-        }
-        for e in &self.edges {
-            if e.kind == EdgeKind::HardDependency && e.from == u {
-                if self.dfs_cycle(&e.to, visiting, visited) {
-                    return true;
+        // State: 0 = unvisited, 1 = visiting (on active path), 2 = visited (finished)
+        let mut state: BTreeMap<&str, u8> = BTreeMap::new();
+        let mut stack: Vec<(&str, usize)> = Vec::new();
+        for id in self.nodes.keys() {
+            let start = id.as_str();
+            if *state.get(start).unwrap_or(&0) != 0 {
+                continue;
+            }
+            state.insert(start, 1);
+            stack.push((start, 0));
+            while let Some((u, idx)) = stack.last_mut() {
+                let u_str = *u;
+                let next_nbr = adj.get(u_str).and_then(|v| v.get(*idx)).copied();
+                if let Some(v_str) = next_nbr {
+                    *idx += 1;
+                    match *state.get(v_str).unwrap_or(&0) {
+                        1 => return true,
+                        0 => {
+                            state.insert(v_str, 1);
+                            stack.push((v_str, 0));
+                        }
+                        _ => {}
+                    }
+                } else {
+                    state.insert(u_str, 2);
+                    stack.pop();
                 }
             }
         }
-        visiting.remove(u);
-        visited.insert(u.to_string());
         false
     }
 
