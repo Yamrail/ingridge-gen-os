@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.0",
+  "document_type": "RATIFIED_STATEMENT_REGISTRY",
+  "registry_revision": "R012-STMT-REG-V1",
+  "governance": {
+    "operating_framework": "Ingridge Generation OS",
+    "verification_framework": "Sieve",
+    "ratification_authority": "HUMAN_ONLY",
+    "work_order_override_allowed": false,
+    "self_authorization_allowed": false
+  },
+  "forbidden_endorsement_patterns": [
+    "officially endorsed by Linux Foundation",
+    "certified by FIRST.org",
+    "affiliated with Microsoft",
+    "officially approved by PostgreSQL Global Development Group"
+  ],
+  "required_license_references": [
+    {
+      "file": "LICENSE",
+      "required_token": "LICENSE"
+    },
+    {
+      "file": "NOTICE",
+      "required_token": "NOTICE"
+    },
+    {
+      "file": "crates/yr-cvss4/THIRD_PARTY_NOTICES.md",
+      "required_token": "THIRD_PARTY_NOTICES.md"
+    }
+  ],
+  "statements": [
+    {
+      "statement_id": "RESPECT_SCOPE_NOTICE_EN",
+      "statement_version": "1.0",
+      "statement_type": "RESPECT_AND_SCOPE_DECLARATION",
+      "authority": "HUMAN_RATIFIED",
+      "approval_evidence_ref": "Yamrail/ingridge-gen-os@dd63f0578792147e3190fb50ed3a915197745005 (R010.2 EN/JA ratified README)",
+      "canonical_source_ref": "README.md#L12",
+      "canonical_source_revision": "8f10a0a032cae896341fc0ca8b4be7c98642418e",
+      "canonical_sha256": "72b0c08e7809c33ec6f5cebe5623d0fbc4aab3a33337740a231b72a3ea807098",
+      "language": "en",
+      "scope": "INGRIDGE_GEN_OS_PRIMARY",
+      "applicable_artifacts": [
+        "README.md"
+      ],
+      "required_presence": "EXACTLY_ONCE",
+      "duplicate_policy": "FORBID_SAME_SCOPE_AND_CONFLICTING_RESPECT_BLOCK",
+      "mutation_authority": "HUMAN_ONLY",
+      "revocation_authority": "HUMAN_ONLY",
+      "verification_policy": "EXACT_BYTES_AND_SCOPE_IDENTITY",
+      "failure_action": "FAIL_CLOSED_HOLD",
+      "canonical_text": "We did not build Ingridge Generation OS to surpass Linux, POSIX, or the decades of operating-system, namespace, cgroup, and immutable-infrastructure engineering built by our predecessors. We built it because operating AI safely requires explicit, fail-closed control and verification boundaries on top of those great foundational assets. Both the necessity and the safety of these boundaries remain open to ongoing empirical verification and falsification."
+    },
+    {
+      "statement_id": "RESPECT_SCOPE_NOTICE_JA",
+      "statement_version": "1.0",
+      "statement_type": "RESPECT_AND_SCOPE_DECLARATION",
+      "authority": "HUMAN_RATIFIED",
+      "approval_evidence_ref": "Yamrail/ingridge-gen-os@dd63f0578792147e3190fb50ed3a915197745005 (R010.2 EN/JA ratified README)",
+      "canonical_source_ref": "README.md#L79",
+      "canonical_source_revision": "8f10a0a032cae896341fc0ca8b4be7c98642418e",
+      "canonical_sha256": "bcbc97ccf142b086658e2710a6c43275fe5e7dd3406a793566d8f16e240e076f",
+      "language": "ja",
+      "scope": "INGRIDGE_GEN_OS_PRIMARY",
+      "applicable_artifacts": [
+        "README.md"
+      ],
+      "required_presence": "EXACTLY_ONCE",
+      "duplicate_policy": "FORBID_SAME_SCOPE_AND_CONFLICTING_RESPECT_BLOCK",
+      "mutation_authority": "HUMAN_ONLY",
+      "revocation_authority": "HUMAN_ONLY",
+      "verification_policy": "EXACT_BYTES_AND_SCOPE_IDENTITY",
+      "failure_action": "FAIL_CLOSED_HOLD",
+      "canonical_text": "私たちは、Linux や POSIX、そして先人たちが築き上げてきた OS・namespace・cgroup・不変基盤の偉大な技術資産を超えるために Ingridge Generation OS を作ったのではありません。それらを最大限に尊重したうえで、AI を安全に運用するためには明示的で Fail-Closed な統治・検証境界が必要だと考えたからです。その必要性も、安全性も、今後の実証と反証によって問い続けます。"
+    },
+    {
+      "statement_id": "RESPECT_SCOPE_NOTICE_OS_KERN_EN",
+      "statement_version": "1.0",
+      "statement_type": "RESPECT_AND_SCOPE_DECLARATION",
+      "authority": "HUMAN_RATIFIED",
+      "approval_evidence_ref": "R003 Option A / DEMO_001 (staged_hf_space/README.md sha256=7da1dce9fdd331e6f7dc9fb26af7231fdf78691d1e3c14b7999035169a7287e5)",
+      "canonical_source_ref": "staged_hf_space/README.md#L15-L20",
+      "canonical_source_revision": "a6c5cc5e00a32fe826bcae06e502f5069d3f4242",
+      "canonical_sha256": "3e3854c3ec4f6328cf48262ef0c43fd2dd070d91b2d6418670c5feaf1d85b6cf",
+      "language": "en",
+      "scope": "INGRIDGE_OS_KERN_COMBINED",
+      "applicable_artifacts": [
+        "hf_space:ingridge-os-kern-demo/README.md"
+      ],
+      "required_presence": "EXACTLY_ONCE",
+      "duplicate_policy": "FORBID_SAME_SCOPE",
+      "mutation_authority": "HUMAN_ONLY",
+      "revocation_authority": "HUMAN_ONLY",
+      "verification_policy": "EXACT_BYTES_AND_SCOPE_IDENTITY",
+      "failure_action": "FAIL_CLOSED_HOLD",
+      "canonical_text": "We did not build Ingridge Generation OS or Ingridge Kern to surpass Linux,\nPOSIX, or the decades of systems engineering built by our predecessors. We\nbuilt them because operating AI safely requires explicit, fail-closed control\nand execution boundaries on top of those great foundational assets. Both the\nnecessity and the safety of these boundaries remain open to ongoing empirical\nverification and falsification."
+    },
+    {
+      "statement_id": "RESPECT_SCOPE_NOTICE_OS_KERN_JA",
+      "statement_version": "1.0",
+      "statement_type": "RESPECT_AND_SCOPE_DECLARATION",
+      "authority": "HUMAN_RATIFIED",
+      "approval_evidence_ref": "R003 Option A / DEMO_001 (staged_hf_space/README.md sha256=7da1dce9fdd331e6f7dc9fb26af7231fdf78691d1e3c14b7999035169a7287e5)",
+      "canonical_source_ref": "staged_hf_space/README.md#L23-L27",
+      "canonical_source_revision": "a6c5cc5e00a32fe826bcae06e502f5069d3f4242",
+      "canonical_sha256": "8e2e3f49e8432efc97ee2ee63d8cb3e73ec28b8eb86570c6bdcbe708dac9cb29",
+      "language": "ja",
+      "scope": "INGRIDGE_OS_KERN_COMBINED",
+      "applicable_artifacts": [
+        "hf_space:ingridge-os-kern-demo/README.md"
+      ],
+      "required_presence": "EXACTLY_ONCE",
+      "duplicate_policy": "FORBID_SAME_SCOPE",
+      "mutation_authority": "HUMAN_ONLY",
+      "revocation_authority": "HUMAN_ONLY",
+      "verification_policy": "EXACT_BYTES_AND_SCOPE_IDENTITY",
+      "failure_action": "FAIL_CLOSED_HOLD",
+      "canonical_text": "私たちは、Linux や POSIX、そして先人たちが築き上げてきたシステム工学の偉大な\n技術資産を超えるために Ingridge Generation OS および Ingridge Kern を作ったのでは\nありません。それらを最大限に尊重したうえで、AI を安全に運用するためには明示的で\nFail-Closed な統治・実行境界が必要だと考えたからです。その必要性も、安全性も、\n今後の実証と反証によって問い続けます。"
+    }
+  ]
+}

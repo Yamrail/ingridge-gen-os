@@ -136,3 +136,12 @@ Summary counts across the `8` previously registered `EXPLICIT_UNKNOWN` items (`R
 - **`R007-OBS-01`（保留）:** `prototypes/yr-gen-supervisor/src/main.rs` 内の `SupervisorConfig::kern_gate_bin: Option<PathBuf>` はレガシーテスト互換のため既定値 `None` を維持している。
 - **本番 HSM 鍵管理（`HUMAN_ONLY`）:** 本番 Ed25519 ルート鍵管理の承認は `EXPLICIT_UNKNOWN` および `HOLD` のまま残存する。
 - **履歴成果物:** 過去のリリース用マニフェスト、監査レポート、および封印済み証拠バンドルは不変であり、書き換えてはならない（MUST NOT）。
+
+
+---
+
+### License & Third-Party Attribution
+
+- **Workspace License:** Apache License, Version 2.0 — see [`LICENSE`](./LICENSE) and [`NOTICE`](./NOTICE).
+- **Licensing Boundary:** This unified workspace line is maintained under dual-licensing separately from standalone GPL-3.0 / AGPL-3.0 release lines of individual crates (see [`NOTICE`](./NOTICE)).
+- **Third-Party Attribution:** `crates/yr-cvss4` incorporates CVSS v4.0 MacroVector lookup tables and rounding rules derived from `FIRST.org / FIRSTdotorg/cvss-v4-calculator` (`BSD-2-Clause`). See [`crates/yr-cvss4/THIRD_PARTY_NOTICES.md`](./crates/yr-cvss4/THIRD_PARTY_NOTICES.md) for full attribution.

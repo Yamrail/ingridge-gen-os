@@ -1,0 +1,32 @@
+schema_version: "1.0"
+document_type: "RATIFIED_STATEMENT_REGISTRY_SCHEMA"
+authority_model:
+  ratification: "HUMAN_ONLY"
+  modification: "HUMAN_ONLY"
+  revocation: "HUMAN_ONLY"
+  scope_change: "HUMAN_ONLY"
+  hash_update: "HUMAN_ONLY"
+  exception_approval: "HUMAN_ONLY"
+required_entry_fields:
+  - statement_id
+  - statement_version
+  - statement_type
+  - authority
+  - approval_evidence_ref
+  - canonical_source_ref
+  - canonical_source_revision
+  - canonical_sha256
+  - language
+  - scope
+  - applicable_artifacts
+  - required_presence
+  - duplicate_policy
+  - mutation_authority
+  - revocation_authority
+  - verification_policy
+  - failure_action
+  - canonical_text
+invariants:
+  - "Registry integrity MUST be verified against an external trust anchor outside the mutable worktree."
+  - "Individual LLM work orders cannot revoke, weaken, or override registered statements."
+  - "Matching MUST use scope-aware identity + exact canonical bytes (never heading-only or substring-only)."
