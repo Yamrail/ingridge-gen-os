@@ -53,6 +53,23 @@ pub fn enforce_step2_kern_gate(kern_gate_bin: &Path, envelope_json: &str) -> Res
     Ok(())
 }
 
+
+/// R012 Track 1 (OBS-01): Enforces absolute path, symlink rejection, safe permissions,
+/// and SHA-256 pinning on yr_kern_gate before invoking Step-2 enforcement.
+pub fn enforce_step2_kern_gate_pinned(
+    kern_gate_bin: &Path,
+    expected_sha256: &str,
+    envelope_json: &str,
+) -> Result<(), String> {
+    let obs_cfg = crate::obs01_gate::SupervisorConfig {
+        kern_gate_bin: kern_gate_bin.to_path_buf(),
+        expected_kern_gate_sha256: Some(expected_sha256.to_string()),
+    };
+    crate::obs01_gate::validate_kern_gate_bin(&obs_cfg)
+        .map_err(|e| format!("R012_OBS01_REJECT: {e:?}"))?;
+    enforce_step2_kern_gate(kern_gate_bin, envelope_json)
+}
+
 #[derive(Debug, Clone)]
 pub struct BootOutcome {
     pub verdict: String,

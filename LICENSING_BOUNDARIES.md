@@ -54,3 +54,19 @@ Certain historical or standalone single-purpose YamRail repositories (e.g., stan
 - **Rust (`Cargo.lock`)**: `crates.io` や外部 git リモート由来の外部クレートは **0 件** です。全 11 クレートは Rust 標準ライブラリ（`std`）および OS カーネル機構（Linux `unshare`/`setpriv`、Windows Win32 JobObject/`CreateFileW`）のみに依存します。
 - **Python (`board_control/`)**: 外部 PyPI パッケージは **0 件** です（`board-dag` R003 および `yr_cvss4_bridge.py` は Python 3.11+ 標準ライブラリのみを使用）。
 - **保証範囲の境界**: ホスト OS 上のツールチェイン（`rustc`, `cargo`, `python3`, Linux `unshare`/`setpriv`, Windows MSVC リンカ等）は実行環境の前提条件であり、本リポジトリには同梱しません。
+
+---
+
+## 5. R012 Option 2 (In-Repo Directory Separation — Non-Retroactive GA Roadmap) / 同一リポジトリ内ディレクトリ分離方針（非遡及）
+
+**English (Authoritative):**  
+Starting from the R012 integration branch (strictly **non-retroactive**; `v0.5.2-pre.2` and all earlier tags remain Apache-2.0 as released), `PQ11_LICENSE_POLICY` enforces per-directory license boundaries with `STRICT_ZERO_CROSS_LINK` (IPC / process-boundary separation only):
+
+| Directory Scope | Allowed SPDX License | Cross-Link Policy |
+| :--- | :--- | :--- |
+| `core/**` (future GA core supervisor / kern-adapter) | `AGPL-3.0-only` OR `LicenseRef-YamRail-Commercial` | Must NOT link `crates/**` via Cargo path deps; interact via JSON/IPC only |
+| `crates/**` (open safety components, incl. `yr-gates`, `yr-cvss4`, `yr-pub-quarantine`, `yr-moot-dag`) | `Apache-2.0` | Zero AGPL/GPL/LGPL deps; must NOT link `core/**` |
+| `prototypes/**`, `benchmarks/**`, `evidence/**`, `docs/**` | `Apache-2.0` | Explicit `license = "Apache-2.0"` required in every `Cargo.toml` |
+
+**日本語（副次）:**  
+R012 統合ブランチ以降（**完全非遡及**：`v0.5.2-pre.2` 以前の既存タグは公開時の Apache-2.0 のまま不変）、`PQ11_LICENSE_POLICY` はディレクトリ別ライセンス境界および `STRICT_ZERO_CROSS_LINK`（プロセス／JSON IPC 境界分離のみ）を機械検証します。

@@ -4,6 +4,7 @@
 name = "yr-ciep-p018"
 version = "0.2.0"
 edition = "2021"
+license = "Apache-2.0"
 description = "Zero-dependency Rust CIEP P018 core index & verification harness (F01-F14 hardened, authority_effect=NONE)"
 
 [dependencies]

@@ -3,6 +3,8 @@
 
 pub mod json_check;
 pub mod rules;
+pub mod anchor_guard;
+pub mod json_mini;
 pub mod sha256;
 
 use rules::{check_cargo_license, scan_text_file, RULE_COUNT};

@@ -12,6 +12,7 @@ members = [
     "crates/yr-bandog",
     "crates/yr-cad-quarantine",
     "crates/yr-calc-gate",
+    "crates/yr-moot-dag",
 ]
 
 [workspace.package]

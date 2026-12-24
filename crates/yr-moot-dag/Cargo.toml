@@ -1,0 +1,9 @@
+[package]
+name = "yr-moot-dag"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency canonical moot work-state DAG, FenceTag guard, projections, and GR_03-aligned HUMAN_ONLY closure gate (V1 standard; Private moot.v0 schema bytes remain UNVERIFIED)."
+license.workspace = true
+
+[dependencies]
+# Intentionally empty — zero external crates.

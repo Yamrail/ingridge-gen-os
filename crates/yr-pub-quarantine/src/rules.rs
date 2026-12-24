@@ -373,31 +373,60 @@ pub fn check_cargo_license(rel_path: &str, text: &str) -> Vec<RawHit> {
     if !rel_path.ends_with("Cargo.toml") {
         return hits;
     }
-    let mut found_apache = false;
+    let is_core = rel_path.starts_with("core/");
+    let is_crates = rel_path.starts_with("crates/");
+    let mut found_valid_license = false;
     for (idx, line) in text.lines().enumerate() {
         let trimmed = line.trim();
         if trimmed.starts_with('#') {
             continue;
         }
+        // Option 2 STRICT_ZERO_CROSS_LINK: forbid path dependencies crossing core/ <-> crates/
+        if is_core && trimmed.contains("path =") && trimmed.contains("crates/") {
+            hits.push(RawHit {
+                line: idx + 1,
+                rule_id: "PQ11_LICENSE_POLICY",
+                match_sha256: sha256_hex(format!("cross-link-core-to-crates:{trimmed}").as_bytes()),
+            });
+        }
+        if is_crates && trimmed.contains("path =") && trimmed.contains("core/") {
+            hits.push(RawHit {
+                line: idx + 1,
+                rule_id: "PQ11_LICENSE_POLICY",
+                match_sha256: sha256_hex(format!("cross-link-crates-to-core:{trimmed}").as_bytes()),
+            });
+        }
         if trimmed.starts_with("license") {
             let lower = trimmed.to_ascii_lowercase();
-            if lower.contains("gpl") {
-                hits.push(RawHit {
-                    line: idx + 1,
-                    rule_id: "PQ11_LICENSE_POLICY",
-                    match_sha256: sha256_hex(trimmed.as_bytes()),
-                });
-            }
-            if trimmed.contains("Apache-2.0") || trimmed.contains("license.workspace = true") {
-                found_apache = true;
+            if is_core {
+                if trimmed.contains("AGPL-3.0-only") || trimmed.contains("LicenseRef-YamRail-Commercial") {
+                    found_valid_license = true;
+                } else {
+                    hits.push(RawHit {
+                        line: idx + 1,
+                        rule_id: "PQ11_LICENSE_POLICY",
+                        match_sha256: sha256_hex(trimmed.as_bytes()),
+                    });
+                }
+            } else {
+                if lower.contains("gpl") {
+                    hits.push(RawHit {
+                        line: idx + 1,
+                        rule_id: "PQ11_LICENSE_POLICY",
+                        match_sha256: sha256_hex(trimmed.as_bytes()),
+                    });
+                }
+                if trimmed.contains("Apache-2.0") || trimmed.contains("license.workspace = true") {
+                    found_valid_license = true;
+                }
             }
         }
     }
-    if !found_apache {
+    if !found_valid_license {
         hits.push(RawHit {
             line: 1,
             rule_id: "PQ11_LICENSE_POLICY",
-            match_sha256: sha256_hex(format!("missing-apache-2.0:{rel_path}").as_bytes()),
+            match_sha256: sha256_hex(format!("missing-allowed-license:{rel_path}").as_bytes()),
         });
     }
     hits

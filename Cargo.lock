@@ -39,6 +39,10 @@ name = "yr-gen-supervisor"
 version = "0.1.0"
 
 [[package]]
+name = "yr-moot-dag"
+version = "0.1.0"
+
+[[package]]
 name = "yr-pub-quarantine"
 version = "0.1.0"
 

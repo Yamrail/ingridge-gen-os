@@ -377,6 +377,8 @@ fn p4_full_e2e_gen1_pass_gen2_fault_auto_rollback_and_ledger_chain() {
     let cfg = SupervisorConfig {
         root_dir: root.clone(),
         env_gate_bin: env_gate_binary(),
+        kern_gate_bin: None,
+        kern_envelope_path: None,
         ledger_path: ledger_path.clone(),
         sandbox_base_dir: sandbox_base.clone(),
         worker_program: python_bin(),
@@ -459,6 +461,8 @@ fn p4_e2e_oracle_and_bc_d02_failures_trigger_atomic_rollback() {
     let mut cfg = SupervisorConfig {
         root_dir: root.clone(),
         env_gate_bin: env_gate_binary(),
+        kern_gate_bin: None,
+        kern_envelope_path: None,
         ledger_path: ledger_path.clone(),
         sandbox_base_dir: sandbox_base.clone(),
         worker_program: python_bin(),
