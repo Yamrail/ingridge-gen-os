@@ -112,6 +112,109 @@ fn collect_files(cur: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<(), St
     Ok(())
 }
 
+
+fn path_zone(rel: &str) -> u8 {
+    if rel == "core" || rel.starts_with("core/") {
+        1 // AGPL-3.0-only zone
+    } else if rel == "crates"
+        || rel.starts_with("crates/")
+        || rel == "prototypes"
+        || rel.starts_with("prototypes/")
+    {
+        2 // Apache-2.0 zone
+    } else {
+        0 // neutral/root
+    }
+}
+
+fn walk_symlinks(
+    root_canon: &Path,
+    logical_root: &Path,
+    cur: &Path,
+    out: &mut Vec<Finding>,
+) -> Result<(), String> {
+    let mut entries: Vec<_> = fs::read_dir(cur)
+        .map_err(|e| format!("read_dir {}: {e}", cur.display()))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("dir entry: {e}"))?;
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let name = entry.file_name();
+        let name_s = name.to_string_lossy();
+        if matches!(
+            name_s.as_ref(),
+            ".git" | "target" | "__pycache__" | "_oracle" | "node_modules"
+        ) {
+            continue;
+        }
+        let path = entry.path();
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|e| format!("symlink_metadata {}: {e}", path.display()))?;
+        let rel = path
+            .strip_prefix(logical_root)
+            .map_err(|e| format!("strip_prefix: {e}"))?
+            .to_string_lossy()
+            .replace('\\', "/");
+        if meta.file_type().is_symlink() {
+            match fs::canonicalize(&path) {
+                Err(e) => {
+                    out.push(Finding {
+                        file: rel.clone(),
+                        line: 1,
+                        rule_id: "PQ11_LICENSE_POLICY".to_string(),
+                        match_sha256: sha256_hex(
+                            format!("symlink-unresolvable-or-cycle:{rel}:{:?}", e.kind()).as_bytes(),
+                        ),
+                    });
+                }
+                Ok(target_canon) => {
+                    if !target_canon.starts_with(root_canon) {
+                        out.push(Finding {
+                            file: rel.clone(),
+                            line: 1,
+                            rule_id: "PQ11_LICENSE_POLICY".to_string(),
+                            match_sha256: sha256_hex(
+                                format!("symlink-repo-escape:{rel}").as_bytes(),
+                            ),
+                        });
+                    } else {
+                        let target_rel = target_canon
+                            .strip_prefix(root_canon)
+                            .unwrap_or(&target_canon)
+                            .to_string_lossy()
+                            .replace('\\', "/");
+                        let z_src = path_zone(&rel);
+                        let z_dst = path_zone(&target_rel);
+                        if (z_src == 1 && z_dst == 2) || (z_src == 2 && z_dst == 1) {
+                            out.push(Finding {
+                                file: rel.clone(),
+                                line: 1,
+                                rule_id: "PQ11_LICENSE_POLICY".to_string(),
+                                match_sha256: sha256_hex(
+                                    format!("symlink-cross-boundary:{rel}->{target_rel}").as_bytes(),
+                                ),
+                            });
+                        }
+                    }
+                }
+            }
+        } else if meta.file_type().is_dir() {
+            walk_symlinks(root_canon, logical_root, &path, out)?;
+        }
+    }
+    Ok(())
+}
+
+/// R002 Layer 1: Walks the tree without following directory symlinks and reports any
+/// cross-boundary symlink, repo-escaping symlink, dangling symlink, or symlink cycle (fail-closed).
+pub fn check_symlink_boundaries(root: &Path) -> Result<Vec<Finding>, String> {
+    let root_canon = fs::canonicalize(root)
+        .map_err(|e| format!("canonicalize root {}: {e}", root.display()))?;
+    let mut findings = Vec::new();
+    walk_symlinks(&root_canon, root, root, &mut findings)?;
+    Ok(findings)
+}
+
 pub fn scan_tree(
     root: &Path,
     allowlist: &[AllowlistEntry],
@@ -148,6 +251,10 @@ pub fn scan_tree(
                 match_sha256: sha256_hex(b"missing-NOTICE"),
             });
         }
+    }
+
+    if check_workspace_license {
+        violations.extend(check_symlink_boundaries(root)?);
     }
 
     let mut files = Vec::new();

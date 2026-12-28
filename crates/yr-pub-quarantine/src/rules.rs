@@ -364,6 +364,377 @@ pub fn scan_text_file(rel_path: &str, raw: &[u8]) -> Vec<RawHit> {
                 match_sha256: sha256_hex(m.as_bytes()),
             });
         }
+        // R002 Layer 3: comment/string-aware Rust inclusion scan runs once per file below.
+    }
+    if rel_path.ends_with(".rs") {
+        hits.extend(scan_rust_source_inclusions(rel_path, text));
+    }
+    hits
+}
+
+// --- R002 Layer 3: Comment- & String-Literal-Aware Rust Source Inclusion Scanner ---
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RustCodeSpan {
+    line: usize,
+    text: String,
+    is_string: bool,
+}
+
+/// Tokenizes Rust source into code vs string-literal segments while stripping `//` and
+/// nested `/* ... */` comments (preserving exact 1-based line numbers).
+fn lex_rust_segments(src: &str) -> (Vec<RustCodeSpan>, Option<(usize, &'static str)>) {
+    let mut unterm: Option<(usize, &'static str)> = None;
+    let bytes = src.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    let mut line = 1usize;
+    let mut out = Vec::new();
+    let mut cur_code = String::new();
+    let mut cur_code_line = 1usize;
+
+    let flush_code = |buf: &mut String, ln: usize, dst: &mut Vec<RustCodeSpan>| {
+        if !buf.is_empty() {
+            dst.push(RustCodeSpan {
+                line: ln,
+                text: std::mem::take(buf),
+                is_string: false,
+            });
+        }
+    };
+
+    while i < len {
+        let b = bytes[i];
+        // Line comment
+        if b == b'/' && i + 1 < len && bytes[i + 1] == b'/' {
+            flush_code(&mut cur_code, cur_code_line, &mut out);
+            i += 2;
+            while i < len && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        // Nested block comment
+        if b == b'/' && i + 1 < len && bytes[i + 1] == b'*' {
+            flush_code(&mut cur_code, cur_code_line, &mut out);
+            let start_ln = line;
+            i += 2;
+            let mut depth = 1usize;
+            while i < len && depth > 0 {
+                if bytes[i] == b'\n' {
+                    line += 1;
+                    i += 1;
+                } else if bytes[i] == b'/' && i + 1 < len && bytes[i + 1] == b'*' {
+                    depth += 1;
+                    i += 2;
+                } else if bytes[i] == b'*' && i + 1 < len && bytes[i + 1] == b'/' {
+                    depth -= 1;
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+            }
+            if depth > 0 && unterm.is_none() {
+                unterm = Some((start_ln, "unterminated-block-comment"));
+            }
+            continue;
+        }
+        // Raw string / raw byte string literal: r"...", r#"..."#, br"...", br#"..."#
+        let is_raw_start = (b == b'r'
+            && (i == 0 || (!bytes[i - 1].is_ascii_alphanumeric() && bytes[i - 1] != b'_')))
+            || (b == b'b'
+                && i + 1 < len
+                && bytes[i + 1] == b'r'
+                && (i == 0 || (!bytes[i - 1].is_ascii_alphanumeric() && bytes[i - 1] != b'_')));
+        if is_raw_start {
+            let mut j = if b == b'b' { i + 2 } else { i + 1 };
+            let mut hashes = 0usize;
+            while j < len && bytes[j] == b'#' {
+                hashes += 1;
+                j += 1;
+            }
+            if j < len && bytes[j] == b'"' {
+                flush_code(&mut cur_code, cur_code_line, &mut out);
+                let start_ln = line;
+                j += 1;
+                let content_start = j;
+                let mut found_end = false;
+                while j < len {
+                    if bytes[j] == b'\n' {
+                        line += 1;
+                    }
+                    if bytes[j] == b'"' {
+                        let mut k = 0usize;
+                        while k < hashes && j + 1 + k < len && bytes[j + 1 + k] == b'#' {
+                            k += 1;
+                        }
+                        if k == hashes {
+                            let val = String::from_utf8_lossy(&bytes[content_start..j]).into_owned();
+                            out.push(RustCodeSpan { line: start_ln, text: val, is_string: true });
+                            i = j + 1 + hashes;
+                            found_end = true;
+                            break;
+                        }
+                    }
+                    j += 1;
+                }
+                if !found_end {
+                    if unterm.is_none() {
+                        unterm = Some((start_ln, "unterminated-raw-string"));
+                    }
+                    let val = String::from_utf8_lossy(&bytes[content_start..]).into_owned();
+                    out.push(RustCodeSpan { line: start_ln, text: val, is_string: true });
+                    i = len;
+                }
+                continue;
+            }
+        }
+        // Normal string literal
+        if b == b'"' {
+            flush_code(&mut cur_code, cur_code_line, &mut out);
+            let start_ln = line;
+            i += 1;
+            let mut val = String::new();
+            let mut closed = false;
+            while i < len {
+                let c = bytes[i];
+                if c == b'\\' && i + 1 < len {
+                    if bytes[i + 1] == b'\n' {
+                        line += 1;
+                    }
+                    val.push(bytes[i + 1] as char);
+                    i += 2;
+                    continue;
+                }
+                if c == b'\n' {
+                    line += 1;
+                }
+                if c == b'"' {
+                    i += 1;
+                    closed = true;
+                    break;
+                }
+                val.push(c as char);
+                i += 1;
+            }
+            if !closed && unterm.is_none() {
+                unterm = Some((start_ln, "unterminated-string-literal"));
+            }
+            out.push(RustCodeSpan { line: start_ln, text: val, is_string: true });
+            continue;
+        }
+        // Char literal (avoid '"' confusing string scanner)
+        if b == b'\'' && i + 1 < len {
+            let start_ch = i;
+            if bytes[i + 1] == b'\\' && i + 3 < len && bytes[i + 3] == b'\'' {
+                i += 4;
+                cur_code.push_str(&String::from_utf8_lossy(&bytes[start_ch..i]));
+                continue;
+            } else if i + 2 < len && bytes[i + 2] == b'\'' {
+                i += 3;
+                cur_code.push_str(&String::from_utf8_lossy(&bytes[start_ch..i]));
+                continue;
+            }
+        }
+        if cur_code.is_empty() {
+            cur_code_line = line;
+        }
+        if b == b'\n' {
+            line += 1;
+        }
+        cur_code.push(b as char);
+        i += 1;
+    }
+    flush_code(&mut cur_code, cur_code_line, &mut out);
+    (out, unterm)
+}
+
+fn literal_crosses_zone(lit: &str, in_core: bool) -> bool {
+    let norm = lit.replace('\\', "/");
+    if in_core {
+        norm.contains("crates/") || norm.contains("prototypes/")
+    } else {
+        norm.contains("core/")
+    }
+}
+
+/// Scans a Rust file for cross-boundary `include!`, `include_str!`, `include_bytes!`,
+/// `#[path = "..."]`, dynamic `concat!`/`OUT_DIR` inclusions, and `build.rs` cross-zone strings.
+/// Ignores comments and plain non-inclusion string literals (no false positives).
+pub fn scan_rust_source_inclusions(rel_path: &str, text: &str) -> Vec<RawHit> {
+    let mut hits = Vec::new();
+    let in_core = rel_path.starts_with("core/");
+    let in_non_core = rel_path.starts_with("crates/") || rel_path.starts_with("prototypes/");
+    if !in_core && !in_non_core {
+        return hits;
+    }
+    let is_build_rs = rel_path == "build.rs" || rel_path.ends_with("/build.rs");
+    let (segs, unterm) = lex_rust_segments(text);
+    if let Some((ln, kind)) = unterm {
+        hits.push(RawHit {
+            line: ln,
+            rule_id: "PQ11_LICENSE_POLICY",
+            match_sha256: sha256_hex(format!("rust-lexer-hold:{rel_path}:{kind}").as_bytes()),
+        });
+    }
+
+    // 1. Check build.rs string literals for opposite-zone references
+    if is_build_rs {
+        for seg in &segs {
+            if seg.is_string && literal_crosses_zone(&seg.text, in_core) {
+                hits.push(RawHit {
+                    line: seg.line,
+                    rule_id: "PQ11_LICENSE_POLICY",
+                    match_sha256: sha256_hex(
+                        format!("cross-boundary-build-rs:{rel_path}:{}", seg.text).as_bytes(),
+                    ),
+                });
+            }
+        }
+    }
+
+    // 2. Scan code segments for macro calls (`include!`, `include_str!`, `include_bytes!`)
+    //    and attributes (`#[path = "..."]`), collecting string args across multi-line balanced delimiters.
+    let macro_names = ["include_str", "include_bytes", "include"];
+    for idx in 0..segs.len() {
+        if segs[idx].is_string {
+            continue;
+        }
+        let code = &segs[idx].text;
+
+        // 2a. include! / include_str! / include_bytes!
+        for name in macro_names {
+            let mut search_from = 0usize;
+            while let Some(pos) = code[search_from..].find(name) {
+                let abs_pos = search_from + pos;
+                let before_ok = abs_pos == 0
+                    || !code.as_bytes()[abs_pos - 1].is_ascii_alphanumeric()
+                        && code.as_bytes()[abs_pos - 1] != b'_';
+                let after = &code[abs_pos + name.len()..];
+                let after_trim = after.trim_start();
+                if before_ok && after_trim.starts_with('!') {
+                    let after_bang = after_trim[1..].trim_start();
+                    let delim_pair = match after_bang.chars().next() {
+                        Some('(') => Some(('(', ')')),
+                        Some('[') => Some(('[', ']')),
+                        Some('{') => Some(('{', '}')),
+                        _ => None,
+                    };
+                    if let Some((open_d, close_d)) = delim_pair {
+                        // Collect balanced (), [], or {} across subsequent segments (including strings)
+                        let call_line = segs[idx].line
+                            + code[..abs_pos].bytes().filter(|&b| b == b'\n').count();
+                        let offset_in_seg = code.len() - after_bang.len() + 1;
+                        let mut depth = 1i32;
+                        let mut saw_dynamic = false;
+                        let mut cross_lit: Option<String> = None;
+
+                        // Scan remainder of current segment
+                        for ch in code[offset_in_seg..].chars() {
+                            if ch == open_d {
+                                depth += 1;
+                            } else if ch == close_d {
+                                depth -= 1;
+                                if depth == 0 {
+                                    break;
+                                }
+                            }
+                        }
+                        if code[offset_in_seg..].contains("concat!")
+                            || code[offset_in_seg..].contains("env!")
+                        {
+                            saw_dynamic = true;
+                        }
+                        let mut k = idx + 1;
+                        while k < segs.len() && depth > 0 {
+                            if segs[k].is_string {
+                                if literal_crosses_zone(&segs[k].text, in_core) {
+                                    cross_lit = Some(segs[k].text.clone());
+                                }
+                                if segs[k].text == "OUT_DIR" {
+                                    saw_dynamic = true;
+                                }
+                            } else {
+                                if segs[k].text.contains("concat!") || segs[k].text.contains("env!") {
+                                    saw_dynamic = true;
+                                }
+                                for ch in segs[k].text.chars() {
+                                    if ch == open_d {
+                                        depth += 1;
+                                    } else if ch == close_d {
+                                        depth -= 1;
+                                        if depth == 0 {
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            k += 1;
+                        }
+                        if let Some(lit) = cross_lit {
+                            hits.push(RawHit {
+                                line: call_line,
+                                rule_id: "PQ11_LICENSE_POLICY",
+                                match_sha256: sha256_hex(
+                                    format!("cross-boundary-include:{rel_path}:{name}!:{lit}").as_bytes(),
+                                ),
+                            });
+                        } else if saw_dynamic {
+                            hits.push(RawHit {
+                                line: call_line,
+                                rule_id: "PQ11_LICENSE_POLICY",
+                                match_sha256: sha256_hex(
+                                    format!("dynamic-include-unverifiable:{rel_path}:{name}!").as_bytes(),
+                                ),
+                            });
+                        }
+                    }
+                }
+                search_from = abs_pos + name.len();
+            }
+        }
+
+        // 2b. #[path = "..."] (multi-line tolerant)
+        let mut hash_from = 0usize;
+        while let Some(pos) = code[hash_from..].find('#') {
+            let abs_pos = hash_from + pos;
+            let after_hash = code[abs_pos + 1..].trim_start();
+            if after_hash.starts_with('[') {
+                let inner = after_hash[1..].trim_start();
+                let has_path_eq = if let Some(after_path) = inner.strip_prefix("path") {
+                    after_path.trim_start().starts_with('=')
+                } else if inner.starts_with("cfg_attr") {
+                    inner.contains("path") && inner.contains('=')
+                } else {
+                    false
+                };
+                if has_path_eq {
+                    if true {
+                        let attr_line = segs[idx].line
+                            + code[..abs_pos].bytes().filter(|&b| b == b'\n').count();
+                        let mut k = idx + 1;
+                        while k < segs.len() {
+                            if segs[k].is_string {
+                                if literal_crosses_zone(&segs[k].text, in_core) {
+                                    hits.push(RawHit {
+                                        line: attr_line,
+                                        rule_id: "PQ11_LICENSE_POLICY",
+                                        match_sha256: sha256_hex(
+                                            format!("cross-boundary-path-attr:{rel_path}:{}", segs[k].text).as_bytes(),
+                                        ),
+                                    });
+                                }
+                                break;
+                            } else if segs[k].text.contains(']') {
+                                break;
+                            }
+                            k += 1;
+                        }
+                    }
+                }
+            }
+            hash_from = abs_pos + 1;
+        }
     }
     hits
 }
@@ -533,7 +904,7 @@ pub fn check_cargo_license(rel_path: &str, text: &str) -> Vec<RawHit> {
         return hits;
     }
     let is_core = rel_path.starts_with("core/");
-    let is_crates = rel_path.starts_with("crates/");
+    let is_crates = rel_path.starts_with("crates/") || rel_path.starts_with("prototypes/");
     let mut section = String::new();
     let mut found_valid_license = false;
 
@@ -664,13 +1035,19 @@ fn extract_inline_str_field(table: &str, field: &str) -> Option<String> {
 
 fn is_dep_section(section: &str) -> bool {
     section == "dependencies"
+        || section.starts_with("dependencies.")
         || section == "dev-dependencies"
+        || section.starts_with("dev-dependencies.")
         || section == "build-dependencies"
+        || section.starts_with("build-dependencies.")
         || section == "workspace.dependencies"
+        || section.starts_with("workspace.dependencies.")
+        || section == "replace"
+        || section.starts_with("patch.")
         || (section.starts_with("target.")
-            && (section.ends_with(".dependencies")
-                || section.ends_with(".dev-dependencies")
-                || section.ends_with(".build-dependencies")))
+            && (section.contains(".dependencies")
+                || section.contains(".dev-dependencies")
+                || section.contains(".build-dependencies")))
 }
 
 /// Checks all Cargo.toml manifests in a workspace for direct, 2-hop, or multi-hop transitive
@@ -730,7 +1107,11 @@ pub fn check_workspace_transitive_cross_links(manifests: &[(String, String)]) ->
             if let Some((k_raw, v_raw)) = trimmed.split_once('=') {
                 let dep_key = k_raw.trim();
                 let mut resolved_target: Option<String> = None;
-                if let Some(p) = extract_inline_str_field(v_raw, "path") {
+                if dep_key == "path" {
+                    if let Some(p) = extract_quoted_val(v_raw.trim()) {
+                        resolved_target = Some(normalize_rel_dir(&dir, &p));
+                    }
+                } else if let Some(p) = extract_inline_str_field(v_raw, "path") {
                     resolved_target = Some(normalize_rel_dir(&dir, &p));
                 } else if v_raw.contains("workspace") && v_raw.contains("true") {
                     let pkg_name = extract_inline_str_field(v_raw, "package")
@@ -739,7 +1120,25 @@ pub fn check_workspace_transitive_cross_links(manifests: &[(String, String)]) ->
                         resolved_target = Some(wp.clone());
                     }
                 }
+                if dep_key == "git" || extract_inline_str_field(v_raw, "git").is_some() {
+                    violations.push((
+                        rel_path.clone(),
+                        idx + 1,
+                        "PQ11_LICENSE_POLICY",
+                        sha256_hex(format!("git-dep-unverified-boundary:{dir}:{trimmed}").as_bytes()),
+                    ));
+                }
                 if let Some(target_dir) = resolved_target {
+                    if (section == "replace" || section.starts_with("patch."))
+                        && (target_dir == "core" || target_dir.starts_with("core/"))
+                    {
+                        violations.push((
+                            rel_path.clone(),
+                            idx + 1,
+                            "PQ11_LICENSE_POLICY",
+                            sha256_hex(format!("patch-or-replace-to-core:{dir}->{target_dir}").as_bytes()),
+                        ));
+                    }
                     let unresolved = !known_dirs.contains(&target_dir);
                     raw_edges.entry(dir.clone()).or_default().push((idx + 1, target_dir.clone(), unresolved));
                     if unresolved {
@@ -760,8 +1159,8 @@ pub fn check_workspace_transitive_cross_links(manifests: &[(String, String)]) ->
     let zone_of = |d: &str| -> u8 {
         if d == "core" || d.starts_with("core/") {
             1 // core
-        } else if d == "crates" || d.starts_with("crates/") {
-            2 // crates
+        } else if d == "crates" || d.starts_with("crates/") || d == "prototypes" || d.starts_with("prototypes/") {
+            2 // crates & prototypes (Apache-2.0)
         } else {
             0 // neutral/bridge
         }
