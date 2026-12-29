@@ -1,0 +1,66 @@
+name: R021 Cross-Platform CI (Linux + Windows, 12 Crates, Boot Contract, Isolated Prototype)
+
+on:
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cross-platform-verify:
+    name: Cross-Platform Verification (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Enable unprivileged user namespaces on Ubuntu Linux
+        if: runner.os == 'Linux'
+        run: |
+          if [ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          fi
+          unshare --user --map-root-user --mount --net true
+
+      - name: Install Rust stable toolchain with clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: CI-03 Offline workspace binary build
+        run: cargo build --workspace --offline --bins
+
+      - name: CI-02 Strict Clippy (-D warnings)
+        run: cargo clippy --workspace --offline --all-targets -- -D warnings
+
+      - name: CI-01 Full workspace tests (12 crates, no-fail-fast)
+        run: cargo test --workspace --offline --all-targets --no-fail-fast
+
+      - name: CI-04 Boot contract explicit verification
+        run: |
+          cargo test -p yr-gen-supervisor --offline --test e2e_and_isolation
+          cargo test -p yr-gen-supervisor --offline --test r020_boot_contract_adversarial
+          cargo test -p yr-gen-supervisor --offline --test step2_ce06_live_gate
+
+      - name: CI-07 Isolated R014-R016 prototype verification (52 tests)
+        working-directory: prototypes/yr-ciep-p018-r014-isolated
+        run: cargo test --release --offline --all-targets
+
+      - name: CI-05 and CI-06 License, Respect Clause, and Disclosure Check
+        shell: bash
+        run: |
+          python3 -c '
+          import pathlib
+          for f in ["LICENSE","NOTICE","LICENSING_BOUNDARIES.md","KNOWN_LIMITATIONS.md","EVIDENCE_BOUNDARIES.md","RELEASE_NOTES.md"]:
+              assert pathlib.Path(f).is_file(), f"Missing {f}"
+          readme = pathlib.Path("README.md").read_text(encoding="utf-8")
+          assert "Respect & Scope Notice" in readme, "Missing EN respect clause"
+          assert "\u5c0a\u91cd\u3068\u9069\u7528\u7bc4\u56f2\u306e\u5ba3\u8a00" in readme, "Missing JA respect clause"
+          print("LICENSE_AND_RESPECT_CLAUSE_OK")
+          '

@@ -72,60 +72,71 @@ pub struct NtfsAclGuard {
 #[cfg(windows)]
 impl NtfsAclGuard {
     pub fn apply(paths_deny_write: &[&Path], paths_deny_all: &[&Path]) -> io::Result<Self> {
-        // Use Everyone SID (*S-1-1-0) with /T (recursive) so existing files inside
-        // directories are immediately OS-denied regardless of localized account name.
+        // Use Everyone SID (*S-1-1-0) with (OI)(CI) inheritance (without /T) and apply
+        // deepest paths first (inner deny_all before outer deny_write) so icacls never
+        // blocks its own traversal on a newly applied parent DENY ACE (R022 H03/H12 fix).
         let sid = "*S-1-1-0".to_string();
-        let mut protected = Vec::new();
-        for p in paths_deny_write {
-            if p.exists() {
-                let mut cmd = Command::new("icacls");
-                cmd.arg(p).arg("/deny");
-                if p.is_dir() {
-                    cmd.arg(format!("{sid}:(OI)(CI)(W,D,DC)")).arg("/T");
-                } else {
-                    cmd.arg(format!("{sid}:(W,D)"));
-                }
-                let status = cmd.stdout(Stdio::null()).stderr(Stdio::null()).status()?;
-                if !status.success() {
-                    return Err(io::Error::other(format!(
-                        "icacls deny write failed on {}",
-                        p.display()
-                    )));
-                }
-                protected.push((*p).to_path_buf());
-            }
-        }
+        let mut guard = Self {
+            principal: sid.clone(),
+            protected: Vec::new(),
+        };
+
+        let mut tasks: Vec<(PathBuf, bool)> = Vec::new();
         for p in paths_deny_all {
             if p.exists() {
-                let mut cmd = Command::new("icacls");
-                cmd.arg(p).arg("/deny");
-                if p.is_dir() {
-                    cmd.arg(format!("{sid}:(OI)(CI)(R,W,D,DC)")).arg("/T");
-                } else {
-                    cmd.arg(format!("{sid}:(R,W,D)"));
-                }
-                let status = cmd.stdout(Stdio::null()).stderr(Stdio::null()).status()?;
-                if !status.success() {
-                    return Err(io::Error::other(format!(
-                        "icacls deny read/write failed on {}",
-                        p.display()
-                    )));
-                }
-                protected.push((*p).to_path_buf());
+                tasks.push(((*p).to_path_buf(), true));
             }
         }
-        Ok(Self {
-            principal: sid,
-            protected,
-        })
+        for p in paths_deny_write {
+            if p.exists() {
+                tasks.push(((*p).to_path_buf(), false));
+            }
+        }
+        // Apply deepest paths first so parent DENY ACEs never block child icacls calls.
+        tasks.sort_by(|a, b| {
+            b.0.components()
+                .count()
+                .cmp(&a.0.components().count())
+                .then_with(|| b.1.cmp(&a.1))
+        });
+
+        for (p, deny_all) in tasks {
+            let mut cmd = Command::new("icacls");
+            cmd.arg(&p).arg("/deny");
+            if p.is_dir() {
+                if deny_all {
+                    cmd.arg(format!("{sid}:(OI)(CI)(R,W,D,DC)"));
+                } else {
+                    cmd.arg(format!("{sid}:(OI)(CI)(W,D,DC)"));
+                }
+            } else if deny_all {
+                cmd.arg(format!("{sid}:(R,W,D)"));
+            } else {
+                cmd.arg(format!("{sid}:(W,D)"));
+            }
+            let out = cmd.output()?;
+            if !out.status.success() {
+                let err_txt = String::from_utf8_lossy(&out.stderr);
+                let kind = if deny_all { "read/write" } else { "write" };
+                return Err(io::Error::other(format!(
+                    "icacls deny {kind} failed on {} (exit={:?}): {}",
+                    p.display(),
+                    out.status.code(),
+                    err_txt.trim()
+                )));
+            }
+            guard.protected.push(p);
+        }
+        Ok(guard)
     }
 }
 
 #[cfg(windows)]
 impl Drop for NtfsAclGuard {
     fn drop(&mut self) {
-        for p in &self.protected {
-            // Remove DENY on directory first, then recursively on children.
+        // Restore in reverse order (outer parent directories before inner subdirectories)
+        // so parent DENY ACEs are removed before touching nested children.
+        for p in self.protected.iter().rev() {
             let _ = Command::new("icacls")
                 .arg(p)
                 .arg("/remove:d")
@@ -133,16 +144,6 @@ impl Drop for NtfsAclGuard {
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .status();
-            if p.is_dir() {
-                let _ = Command::new("icacls")
-                    .arg(p)
-                    .arg("/remove:d")
-                    .arg(&self.principal)
-                    .arg("/T")
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
-            }
         }
     }
 }
@@ -373,9 +374,16 @@ pub struct WorkerExecSpec<'a> {
 pub fn run_isolated_worker(spec: &WorkerExecSpec<'_>) -> io::Result<Output> {
     #[cfg(windows)]
     {
-        let _acl_guard = NtfsAclGuard::apply(spec.deny_write_paths, spec.deny_read_write_paths)?;
+        // Acquire kernel-level file share locks BEFORE applying NTFS DENY ACEs:
+        // `icacls /deny` sets the SYNCHRONIZE bit in the DENY ACE, which causes
+        // subsequent `CreateFileW(..., GENERIC_READ, ...)` and `fs::read_dir`
+        // calls to fail with ERROR_ACCESS_DENIED (os error 5). Acquiring
+        // `_lock_guard` first locks every file in both `deny_rw` and `deny_write`
+        // while still allowing `icacls` (WRITE_DAC) to apply and later restore
+        // NTFS DENY ACEs (LIFO drop: job -> _acl_guard -> _lock_guard).
         let _lock_guard =
             win_job::WinHandleLockGuard::acquire(spec.deny_write_paths, spec.deny_read_write_paths)?;
+        let _acl_guard = NtfsAclGuard::apply(spec.deny_write_paths, spec.deny_read_write_paths)?;
         let job = win_job::JobObject::new(spec.memory_limit_bytes)?;
         let mut cmd = Command::new(spec.program);
         cmd.args(spec.args)

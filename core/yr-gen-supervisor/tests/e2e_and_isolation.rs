@@ -43,6 +43,18 @@ fn env_gate_binary() -> PathBuf {
     );
 }
 
+/// Copy `yr-env-gate` into a per-test isolated directory so parallel tests
+/// applying Windows `NtfsAclGuard` DENY ACEs to `cfg.env_gate_bin` never
+/// contend on the shared `target/debug/yr-env-gate.exe` binary (ACL06).
+fn isolated_env_gate_binary(root: &Path) -> PathBuf {
+    let src = env_gate_binary();
+    let dst_dir = root.join("gate_bin");
+    fs::create_dir_all(&dst_dir).expect("mkdir gate_bin");
+    let dst = dst_dir.join(src.file_name().expect("env_gate file name"));
+    fs::copy(&src, &dst).expect("copy yr-env-gate to isolated gate_bin");
+    dst
+}
+
 fn python_bin() -> PathBuf {
     for var in ["PYO3_PYTHON", "PYTHON"] {
         if let Ok(val) = std::env::var(var) {
@@ -376,7 +388,7 @@ fn p4_full_e2e_gen1_pass_gen2_fault_auto_rollback_and_ledger_chain() {
 
     let cfg = SupervisorConfig {
         root_dir: root.clone(),
-        env_gate_bin: env_gate_binary(),
+        env_gate_bin: isolated_env_gate_binary(&root),
         kern_gate_bin: None,
         kern_envelope_path: None,
         ledger_path: ledger_path.clone(),
@@ -460,7 +472,7 @@ fn p4_e2e_oracle_and_bc_d02_failures_trigger_atomic_rollback() {
 
     let mut cfg = SupervisorConfig {
         root_dir: root.clone(),
-        env_gate_bin: env_gate_binary(),
+        env_gate_bin: isolated_env_gate_binary(&root),
         kern_gate_bin: None,
         kern_envelope_path: None,
         ledger_path: ledger_path.clone(),

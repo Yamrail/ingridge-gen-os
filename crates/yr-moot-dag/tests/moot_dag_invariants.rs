@@ -89,7 +89,7 @@ fn t06_closure_requires_human_gate() {
         snippet_sha256: "a".repeat(64),
     };
     assert_eq!(promote_external_hit(&hit), Err(ClosureError::ExternalHitNotAuthority));
-    assert_eq!(evaluate_closure("M1", true, &[hit.clone()], None), Err(ClosureError::ToolSuccessInsufficient));
+    assert_eq!(evaluate_closure("M1", true, std::slice::from_ref(&hit), None), Err(ClosureError::ToolSuccessInsufficient));
 
     let visual_only = HumanApprovalReceipt {
         receipt_id: "r1".into(),
@@ -100,7 +100,7 @@ fn t06_closure_requires_human_gate() {
         approver_role: "HUMAN_ONLY".into(),
         receipt_sha256: "b".repeat(64),
     };
-    assert_eq!(evaluate_closure("M1", true, &[hit.clone()], Some(&visual_only)), Err(ClosureError::InvalidReceiptScope));
+    assert_eq!(evaluate_closure("M1", true, std::slice::from_ref(&hit), Some(&visual_only)), Err(ClosureError::InvalidReceiptScope));
 
     let valid = HumanApprovalReceipt {
         scope: ReceiptScope::FullRelease,

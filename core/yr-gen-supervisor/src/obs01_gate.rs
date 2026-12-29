@@ -57,6 +57,7 @@ fn sha256_opened_file(file: &mut File) -> Result<String, Obs01Error> {
 /// 2. Rejects symlinks, Windows reparse points (`FILE_ATTRIBUTE_REPARSE_POINT`), and non-regular files (dirs, FIFOs).
 /// 3. Opens a single file handle, verifies handle metadata matches lstat metadata (TOCTOU guard),
 ///    and computes SHA-256 directly from that opened descriptor.
+///
 /// Note: Path-based spawn still carries residual OS-level rename-race window on platforms
 /// without `fexecve` (explicitly documented in `RC_KNOWN_LIMITATIONS.md`).
 pub fn validate_kern_gate_bin(cfg: &SupervisorConfig) -> Result<VerifiedBinaryIdentity, Obs01Error> {
