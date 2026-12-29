@@ -1,10 +1,16 @@
+#[cfg(unix)]
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
+#[cfg(unix)]
 use std::path::PathBuf;
+#[cfg(unix)]
 use std::time::{SystemTime, UNIX_EPOCH};
+#[cfg(unix)]
 use yr_pub_quarantine::check_symlink_boundaries;
 use yr_pub_quarantine::rules::scan_rust_source_inclusions;
 
+#[cfg(unix)]
 fn make_temp_root(tag: &str) -> PathBuf {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -19,6 +25,7 @@ fn make_temp_root(tag: &str) -> PathBuf {
     dir
 }
 
+#[cfg(unix)]
 #[test]
 fn layer1_symlink_ce_r002_fs_001_to_006_and_positive() {
     let root = make_temp_root("symlinks");
