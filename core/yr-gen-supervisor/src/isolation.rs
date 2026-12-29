@@ -374,9 +374,16 @@ pub struct WorkerExecSpec<'a> {
 pub fn run_isolated_worker(spec: &WorkerExecSpec<'_>) -> io::Result<Output> {
     #[cfg(windows)]
     {
-        let _acl_guard = NtfsAclGuard::apply(spec.deny_write_paths, spec.deny_read_write_paths)?;
+        // Acquire kernel-level file share locks BEFORE applying NTFS DENY ACEs:
+        // `icacls /deny` sets the SYNCHRONIZE bit in the DENY ACE, which causes
+        // subsequent `CreateFileW(..., GENERIC_READ, ...)` and `fs::read_dir`
+        // calls to fail with ERROR_ACCESS_DENIED (os error 5). Acquiring
+        // `_lock_guard` first locks every file in both `deny_rw` and `deny_write`
+        // while still allowing `icacls` (WRITE_DAC) to apply and later restore
+        // NTFS DENY ACEs (LIFO drop: job -> _acl_guard -> _lock_guard).
         let _lock_guard =
             win_job::WinHandleLockGuard::acquire(spec.deny_write_paths, spec.deny_read_write_paths)?;
+        let _acl_guard = NtfsAclGuard::apply(spec.deny_write_paths, spec.deny_read_write_paths)?;
         let job = win_job::JobObject::new(spec.memory_limit_bytes)?;
         let mut cmd = Command::new(spec.program);
         cmd.args(spec.args)
