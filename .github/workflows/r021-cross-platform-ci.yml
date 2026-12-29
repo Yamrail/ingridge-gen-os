@@ -1,0 +1,58 @@
+name: R021 Cross-Platform CI (Linux + Windows, 12 Crates, Boot Contract, Isolated Prototype)
+
+on:
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cross-platform-verify:
+    name: Cross-Platform Verification (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain with clippy
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: CI-03 Offline workspace binary build
+        run: cargo build --workspace --offline --bins
+
+      - name: CI-02 Strict Clippy (-D warnings)
+        run: cargo clippy --workspace --offline --all-targets -- -D warnings
+
+      - name: CI-01 Full workspace tests (12 crates, no-fail-fast)
+        run: cargo test --workspace --offline --all-targets --no-fail-fast
+
+      - name: CI-04 Boot contract explicit verification
+        run: |
+          cargo test -p yr-gen-supervisor --offline --test e2e_and_isolation
+          cargo test -p yr-gen-supervisor --offline --test r020_boot_contract_adversarial
+          cargo test -p yr-gen-supervisor --offline --test step2_ce06_live_gate
+
+      - name: CI-07 Isolated R014-R016 prototype verification (52 tests)
+        working-directory: prototypes/yr-ciep-p018-r014-isolated
+        run: cargo test --release --offline --all-targets
+
+      - name: CI-05 and CI-06 License, Respect Clause, and Disclosure Check
+        shell: bash
+        run: |
+          test -f LICENSE
+          test -f NOTICE
+          test -f LICENSING_BOUNDARIES.md
+          test -f KNOWN_LIMITATIONS.md
+          test -f EVIDENCE_BOUNDARIES.md
+          test -f RELEASE_NOTES.md
+          grep -q "Respect & Scope Notice" README.md
+          grep -q "蟆企㍾縺ｨ驕ｩ逕ｨ遽・峇縺ｮ螳｣險" README.md
+          echo "LICENSE_AND_RESPECT_CLAUSE_OK"

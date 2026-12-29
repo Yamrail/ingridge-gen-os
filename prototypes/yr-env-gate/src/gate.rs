@@ -70,6 +70,7 @@ impl GateReport {
         out.push_str(&format!("\"verdict\":{}", json_string(self.verdict)));
         out.push_str(&format!(",\"mode\":{}", json_string(self.mode)));
         out.push_str(&format!(",\"exit_code\":{}", self.exit_code));
+        out.push_str(&format!(",\"boot_eligible\":{}", self.boot_eligible));
         out.push_str(",\"environment_manifest_sha256\":");
         match &self.environment_manifest_sha256 {
             Some(h) => out.push_str(&json_string(h)),

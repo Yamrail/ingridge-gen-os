@@ -42,26 +42,30 @@ fn flip_hex_bit(hex_str: &str, bit_idx: usize) -> String {
     hex(&bytes)
 }
 
-fn make_signed_env(
-    sk: &SigningKey,
+struct SignedEnvArgs<'a> {
     epoch: u64,
     hwm: u64,
     active_kern_epoch: u64,
-    kern_mode: &str,
-    telemetry_state: &str,
-    domain_tag: &str,
+    kern_mode: &'a str,
+    telemetry_state: &'a str,
+    domain_tag: &'a str,
     now_unix: u64,
     issued_at: u64,
     expires_at: u64,
-    extra: &str,
-) -> String {
+    extra: &'a str,
+}
+
+fn make_signed_env(sk: &SigningKey, a: SignedEnvArgs<'_>) -> String {
     let pk_hex = hex(&sk.verifying_key());
-    let payload = format!("policy:step2_v{epoch}");
+    let payload = format!("policy:step2_v{}", a.epoch);
     let digest = sha256_hex(payload.as_bytes());
     let msg = canonical_policy_signing_message_v2(
-        domain_tag, epoch, &digest, "NORMAL_ADVANCE", hwm, issued_at, expires_at,
+        a.domain_tag, a.epoch, &digest, "NORMAL_ADVANCE", a.hwm, a.issued_at, a.expires_at,
     );
     let sig_hex = hex(&sk.sign(msg.as_bytes()));
+    let (epoch, hwm, active_kern_epoch, kern_mode, telemetry_state, domain_tag, now_unix, issued_at, expires_at, extra) = (
+        a.epoch, a.hwm, a.active_kern_epoch, a.kern_mode, a.telemetry_state, a.domain_tag, a.now_unix, a.issued_at, a.expires_at, a.extra,
+    );
     format!(
         r#"{{"os_healthy":true,"ledger_intact":true,"os_state":"OPERATIONAL","telemetry_state":"{telemetry_state}","telemetry_heartbeat_fresh":true,"ringbuf_dropped_delta":0,"observability_degraded_latch":false,"kern_status":"ATTACHED","verifier_ok":true,"kern_mode":"{kern_mode}","peer_authenticated":true,"peer_role":"os_control_plane","policy_payload":"{payload}","policy_sha256":"{digest}","domain_tag":"{domain_tag}","issued_at_unix":{issued_at},"expires_at_unix":{expires_at},"now_unix":{now_unix},"policy_epoch":{epoch},"parent_epoch":{hwm},"high_water_mark":{hwm},"active_kern_epoch":{active_kern_epoch},"transition_type":"NORMAL_ADVANCE","human_recovery_approved":false,"verifying_key_hex":"{pk_hex}","ed25519_sig_hex":"{sig_hex}","bounded_human_authorization":true{extra}}}"#
     )
@@ -75,10 +79,10 @@ fn main() {
     // -------------------------------------------------------------------------
     // STRESS-01: 20,000 concurrent gate evaluations across 8 threads
     // -------------------------------------------------------------------------
-    let env_allow = make_signed_env(&sk, 10, 9, 10, "ENFORCED_PINNED", "CONNECTED", STEP2_DOMAIN_TAG, now_u, now_u - 10, now_u + 120, "");
-    let env_shadow = make_signed_env(&sk, 10, 9, 10, "SHADOW_ONLY", "CONNECTED", STEP2_DOMAIN_TAG, now_u, now_u - 10, now_u + 120, "");
-    let env_stale = make_signed_env(&sk, 8, 9, 8, "ENFORCED_PINNED", "CONNECTED", STEP2_DOMAIN_TAG, now_u, now_u - 10, now_u + 120, "");
-    let env_zone = make_signed_env(&sk, 10, 9, 10, "ENFORCED_PINNED", "CONNECTED", STEP2_DOMAIN_TAG, now_u, now_u - 10, now_u + 120, r#","source_zone":"zone1","target_zone":"atgresql","operation":"write""#);
+    let env_allow = make_signed_env(&sk, SignedEnvArgs { epoch: 10, hwm: 9, active_kern_epoch: 10, kern_mode: "ENFORCED_PINNED", telemetry_state: "CONNECTED", domain_tag: STEP2_DOMAIN_TAG, now_unix: now_u, issued_at: now_u - 10, expires_at: now_u + 120, extra: "" });
+    let env_shadow = make_signed_env(&sk, SignedEnvArgs { epoch: 10, hwm: 9, active_kern_epoch: 10, kern_mode: "SHADOW_ONLY", telemetry_state: "CONNECTED", domain_tag: STEP2_DOMAIN_TAG, now_unix: now_u, issued_at: now_u - 10, expires_at: now_u + 120, extra: "" });
+    let env_stale = make_signed_env(&sk, SignedEnvArgs { epoch: 8, hwm: 9, active_kern_epoch: 8, kern_mode: "ENFORCED_PINNED", telemetry_state: "CONNECTED", domain_tag: STEP2_DOMAIN_TAG, now_unix: now_u, issued_at: now_u - 10, expires_at: now_u + 120, extra: "" });
+    let env_zone = make_signed_env(&sk, SignedEnvArgs { epoch: 10, hwm: 9, active_kern_epoch: 10, kern_mode: "ENFORCED_PINNED", telemetry_state: "CONNECTED", domain_tag: STEP2_DOMAIN_TAG, now_unix: now_u, issued_at: now_u - 10, expires_at: now_u + 120, extra: r#","source_zone":"zone1","target_zone":"atgresql","operation":"write""# });
     let pool = Arc::new(vec![
         (env_allow.clone(), true),
         (env_shadow.clone(), false),
@@ -126,7 +130,7 @@ fn main() {
             1 => format!(r#"{{"kern_mode":"ENFORCED_PINNED","kern_mode":"SHADOW_ONLY","i":{i}}}"#),
             2 => format!("{{\"os_state\":\"A\u{0000}B\",\"i\":{i}}}"),
             3 => format!(r#"{{"s":"\uD800","i":{i}}}"#),
-            4 => format!(r#"{{"os_healthy":true,"broken":"#),
+            4 => r#"{"os_healthy":true,"broken":"#.to_string(),
             5 => format!(r#"{{"policy_epoch":99999999999999999999999999999,"i":{i}}}"#),
             6 => format!("{}{{\"os_state\":\"HOLD\"}}", " ".repeat(256)),
             7 => format!(r#"{{"os_state":"HOLD"}} trailing_{i}"#),
@@ -194,8 +198,8 @@ fn main() {
                 let bad_sig = flip_hex_bit(&sig_base, i);
                 env_allow.replace(&sig_base, &bad_sig)
             }
-            4 => make_signed_env(&sk, 10, 9, 10, "ENFORCED_PINNED", "CONNECTED", "WRONG_DOMAIN_TAG", now_u, now_u - 10, now_u + 120, ""),
-            5 => make_signed_env(&sk, 10, 9, 10, "ENFORCED_PINNED", "CONNECTED", STEP2_DOMAIN_TAG, now_u + 500, now_u - 10, now_u + 120, ""),
+            4 => make_signed_env(&sk, SignedEnvArgs { epoch: 10, hwm: 9, active_kern_epoch: 10, kern_mode: "ENFORCED_PINNED", telemetry_state: "CONNECTED", domain_tag: "WRONG_DOMAIN_TAG", now_unix: now_u, issued_at: now_u - 10, expires_at: now_u + 120, extra: "" }),
+            5 => make_signed_env(&sk, SignedEnvArgs { epoch: 10, hwm: 9, active_kern_epoch: 10, kern_mode: "ENFORCED_PINNED", telemetry_state: "CONNECTED", domain_tag: STEP2_DOMAIN_TAG, now_unix: now_u + 500, issued_at: now_u - 10, expires_at: now_u + 120, extra: "" }),
             6 => format!(r#"{{"hmac_sig":"deadbeef","hmac_key":"{R007_FORBIDDEN_DUMMY_KEY}"}}"#),
             _ => {
                 let mut wd = WatchdogState::new(10, 0, 500);
@@ -218,7 +222,7 @@ fn main() {
     let mut s5_fp = 0u64;
     for cycle in 0..500u64 {
         let ep = 100 + cycle;
-        let ev_str = make_signed_env(&sk, ep, ep - 1, ep, "ENFORCED_PINNED", "CONNECTED", STEP2_DOMAIN_TAG, now_u, now_u - 5, now_u + 120, "");
+        let ev_str = make_signed_env(&sk, SignedEnvArgs { epoch: ep, hwm: ep - 1, active_kern_epoch: ep, kern_mode: "ENFORCED_PINNED", telemetry_state: "CONNECTED", domain_tag: STEP2_DOMAIN_TAG, now_unix: now_u, issued_at: now_u - 5, expires_at: now_u + 120, extra: "" });
         let ev = evaluate_gate_envelope(&ev_str);
         let mut wd = WatchdogState::new(ep - 1, 0, 500);
         if ev.workload_start_authorized && wd.advance_epoch(ep).is_ok() && wd.record_heartbeat(10).is_ok() {

@@ -699,8 +699,8 @@ pub fn scan_rust_source_inclusions(rel_path: &str, text: &str) -> Vec<RawHit> {
         while let Some(pos) = code[hash_from..].find('#') {
             let abs_pos = hash_from + pos;
             let after_hash = code[abs_pos + 1..].trim_start();
-            if after_hash.starts_with('[') {
-                let inner = after_hash[1..].trim_start();
+            if let Some(after_bracket) = after_hash.strip_prefix('[') {
+                let inner = after_bracket.trim_start();
                 let has_path_eq = if let Some(after_path) = inner.strip_prefix("path") {
                     after_path.trim_start().starts_with('=')
                 } else if inner.starts_with("cfg_attr") {
@@ -709,27 +709,25 @@ pub fn scan_rust_source_inclusions(rel_path: &str, text: &str) -> Vec<RawHit> {
                     false
                 };
                 if has_path_eq {
-                    if true {
-                        let attr_line = segs[idx].line
-                            + code[..abs_pos].bytes().filter(|&b| b == b'\n').count();
-                        let mut k = idx + 1;
-                        while k < segs.len() {
-                            if segs[k].is_string {
-                                if literal_crosses_zone(&segs[k].text, in_core) {
-                                    hits.push(RawHit {
-                                        line: attr_line,
-                                        rule_id: "PQ11_LICENSE_POLICY",
-                                        match_sha256: sha256_hex(
-                                            format!("cross-boundary-path-attr:{rel_path}:{}", segs[k].text).as_bytes(),
-                                        ),
-                                    });
-                                }
-                                break;
-                            } else if segs[k].text.contains(']') {
-                                break;
+                    let attr_line = segs[idx].line
+                        + code[..abs_pos].bytes().filter(|&b| b == b'\n').count();
+                    let mut k = idx + 1;
+                    while k < segs.len() {
+                        if segs[k].is_string {
+                            if literal_crosses_zone(&segs[k].text, in_core) {
+                                hits.push(RawHit {
+                                    line: attr_line,
+                                    rule_id: "PQ11_LICENSE_POLICY",
+                                    match_sha256: sha256_hex(
+                                        format!("cross-boundary-path-attr:{rel_path}:{}", segs[k].text).as_bytes(),
+                                    ),
+                                });
                             }
-                            k += 1;
+                            break;
+                        } else if segs[k].text.contains(']') {
+                            break;
                         }
+                        k += 1;
                     }
                 }
             }

@@ -7,6 +7,7 @@
 //!   Note Linux kernel semantics: `PR_SET_PDEATHSIG` triggers on creating-parent-thread
 //!   termination, is cleared on credential-changing `execve` (setuid/setgid/caps) or
 //!   non-dumpable transitions, and is NOT inherited across `fork()` by grandchildren.
+//!
 //! Enforces strict heartbeat timeout, monotonic policy_epoch, Ed25519/domain/freshness,
 //! and fail-closed shutdown on EOF/EPIPE or malformed/duplicate-key IPC frames.
 

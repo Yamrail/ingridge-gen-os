@@ -359,6 +359,33 @@ pub fn extract_json_bool(json: &str, key: &str) -> Option<bool> {
     }
 }
 
+/// Strictly parse an RFC 8259 JSON object and extract a nested boolean value `parent.child`.
+/// Rejects malformed JSON, duplicate keys, missing objects, and type mismatches (R020 D01/P10).
+pub fn extract_nested_json_bool(json: &str, parent: &str, child: &str) -> Option<bool> {
+    let obj = StrictJsonParser::parse_root_object(json).ok()?;
+    match obj.get(parent) {
+        Some(JsonVal::Object(inner)) => match inner.get(child) {
+            Some(JsonVal::Bool(b)) => Some(*b),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Evaluates the typed `BOOT_ELIGIBILITY_TYPED_CONTRACT` fail-closed (R020 D01/P01-P14).
+/// Requires exit_code == 0, top-level verdict == "ALLOW", top-level boot_eligible == true,
+/// AND nested ledger_ready_digest_record.boot_eligible == true (no discrepancy, no default true).
+pub fn evaluate_env_gate_boot_contract(gate_code: i32, gate_stdout: &str) -> (String, bool) {
+    let verdict = extract_json_str(gate_stdout, "verdict").unwrap_or_else(|| "HOLD".to_string());
+    let top_be = extract_json_bool(gate_stdout, "boot_eligible");
+    let nested_be = extract_nested_json_bool(gate_stdout, "ledger_ready_digest_record", "boot_eligible");
+    let boot_eligible = gate_code == 0
+        && verdict == "ALLOW"
+        && top_be == Some(true)
+        && nested_be == Some(true);
+    (verdict, boot_eligible)
+}
+
 /// BC-D01 fixed oracle regression: reads `oracles/oracle_cases.tsv` (lines: `expected_token\texpected_file`)
 /// and verifies every oracle invariant against the generation bundle before worker launch.
 fn run_bc_d01_oracle(gdir: &Path) -> Result<(), String> {
@@ -468,8 +495,7 @@ pub fn supervised_boot(cfg: &SupervisorConfig) -> Result<BootOutcome, String> {
     let gate_code = gate_out.status.code().unwrap_or(-1);
     let env_sha = extract_json_str(&gate_stdout, "environment_manifest_sha256")
         .unwrap_or_else(|| fallback_env_sha.clone());
-    let verdict = extract_json_str(&gate_stdout, "verdict").unwrap_or_else(|| "HOLD".to_string());
-    let boot_eligible = extract_json_bool(&gate_stdout, "boot_eligible").unwrap_or(false);
+    let (verdict, boot_eligible) = evaluate_env_gate_boot_contract(gate_code, &gate_stdout);
 
     if gate_code != 0 || verdict != "ALLOW" || !boot_eligible {
         return trigger_hold_and_rollback(
