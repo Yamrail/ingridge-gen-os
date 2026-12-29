@@ -45,12 +45,13 @@ jobs:
           print("WORKSPACE_CRATES:", len(pkgs), pkgs)
           print("EXTERNAL_CRATES:", ext)
           assert len(ext) == 0, f"Unexpected external crates: {ext}"
-          assert len(pkgs) == 11, f"Expected 11 workspace crates, got {len(pkgs)}"
+          assert len(pkgs) == 12, f"Expected 12 workspace crates, got {len(pkgs)}"
           '
 
       - name: Build CLI binaries (offline / locked)
         run: |
           cargo build --offline --locked \
+            -p factory-gate --bin yr_kern_gate \
             -p yr-env-gate --bin yr-env-gate \
             -p yr-cvss4 --bin yr-cvss4 \
             -p yr-pub-quarantine --bin yr-pub-quarantine \

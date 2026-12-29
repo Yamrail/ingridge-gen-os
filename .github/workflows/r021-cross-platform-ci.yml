@@ -47,12 +47,12 @@ jobs:
       - name: CI-05 and CI-06 License, Respect Clause, and Disclosure Check
         shell: bash
         run: |
-          test -f LICENSE
-          test -f NOTICE
-          test -f LICENSING_BOUNDARIES.md
-          test -f KNOWN_LIMITATIONS.md
-          test -f EVIDENCE_BOUNDARIES.md
-          test -f RELEASE_NOTES.md
-          grep -q "Respect & Scope Notice" README.md
-          grep -q "蟆企㍾縺ｨ驕ｩ逕ｨ遽・峇縺ｮ螳｣險" README.md
-          echo "LICENSE_AND_RESPECT_CLAUSE_OK"
+          python3 -c '
+          import pathlib
+          for f in ["LICENSE","NOTICE","LICENSING_BOUNDARIES.md","KNOWN_LIMITATIONS.md","EVIDENCE_BOUNDARIES.md","RELEASE_NOTES.md"]:
+              assert pathlib.Path(f).is_file(), f"Missing {f}"
+          readme = pathlib.Path("README.md").read_text(encoding="utf-8")
+          assert "Respect & Scope Notice" in readme, "Missing EN respect clause"
+          assert "\u5c0a\u91cd\u3068\u9069\u7528\u7bc4\u56f2\u306e\u5ba3\u8a00" in readme, "Missing JA respect clause"
+          print("LICENSE_AND_RESPECT_CLAUSE_OK")
+          '
